@@ -1,0 +1,178 @@
+/*
+ * Pruebas de src/modelo.ts con los casos raros del dataset de diagnóstico y los que salieron en Desktop el 01-12-2026.
+ */
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import { construir, vencidas, esHito, partirPredecesoras, escalaDeProgreso, Entrada, Grupo } from "../src/modelo";
+import { dia } from "../src/fechas";
+
+process.env.TZ = "Europe/Madrid";
+const D = (y: number, m: number, d: number) => new Date(y, m - 1, d).toISOString();  // como lo manda el host
+
+/** Plan pequeño: Alpha › Design (2 tareas), Alpha › Build (1), Beta › Build (2 «Testing» distintas por Task ID). */
+function plan(extra: Partial<Entrada> = {}): Entrada {
+    return {
+        filas: 5,
+        task: ["Wireframes", "Review", "Code", "Testing", "Testing"],
+        taskId: [1, 2, 3, 4, 5],
+        grupos: [["Alpha", "Alpha", "Alpha", "Beta", "Beta"], ["Design", "Design", "Build", "Build", "Build"]],
+        start: [D(2027, 3, 22), D(2027, 4, 2), D(2027, 4, 5), D(2027, 10, 4), D(2027, 10, 18)],
+        end: [D(2027, 3, 31), D(2027, 4, 2), D(2027, 4, 14), D(2027, 10, 14), D(2027, 10, 21)],
+        progress: [1, 1, 0.5, 0.6, 0.2],
+        milestone: [null, "Yes", null, null, null],
+        predecessors: [null, "1", "2", null, "4"],
+        ...extra,
+    };
+}
+
+function grupo(m: { raiz: Grupo }, ...ruta: string[]): Grupo {
+    let g = m.raiz;
+    for (const n of ruta) g = g.grupos.find(x => x.nombre === n)!;
+    return g;
+}
+
+test("resumen de grupo: inicio más temprano, fin más tardío (no el Min que manda Power BI)", () => {
+    const m = construir(plan());
+    const alpha = grupo(m, "Alpha");
+    assert.equal(alpha.inicio, dia(2027, 3, 22));
+    assert.equal(alpha.fin, dia(2027, 4, 14));
+    const beta = grupo(m, "Beta", "Build");
+    assert.equal(beta.inicio, dia(2027, 10, 4));
+    assert.equal(beta.fin, dia(2027, 10, 21));
+    assert.deepEqual(m.rango, { inicio: dia(2027, 3, 22), fin: dia(2027, 10, 21) });
+});
+
+test("progreso del grupo ponderado por duración; los hitos pesan 0", () => {
+    const m = construir(plan());
+    // Beta › Build: 11 días al 60 % + 4 días al 20 % = (6,6 + 0,8) / 15
+    assert.ok(Math.abs(grupo(m, "Beta", "Build").progreso! - 7.4 / 15) < 1e-9);
+    // Alpha › Design: Wireframes 10 d al 100 %; Review es hito (no pesa)
+    assert.equal(grupo(m, "Alpha", "Design").progreso, 1);
+    assert.equal(grupo(m, "Alpha", "Design").nTareas, 1);
+});
+
+test("con Task ID, dos «Testing» del mismo grupo son dos tareas", () => {
+    const m = construir(plan());
+    assert.equal(grupo(m, "Beta", "Build").tareas.length, 2);
+    assert.equal(m.cuentas.duplicadas, 0);
+});
+
+test("sin Task ID y nombres repetidos en filas distintas: se ven las dos y se avisa", () => {
+    const m = construir(plan({ taskId: undefined }));
+    assert.equal(grupo(m, "Beta", "Build").tareas.length, 2);
+    assert.equal(m.cuentas.duplicadas, 2);
+    assert.ok(grupo(m, "Beta", "Build").tareas.every(t => t.avisos.includes("duplicada")));
+});
+
+test("progreso en 0–100 detectado por columna", () => {
+    assert.equal(escalaDeProgreso([0.4, 55, null]), "0-100");
+    assert.equal(escalaDeProgreso([0.4, 1, null]), "0-1");
+    assert.equal(escalaDeProgreso([null, ""]), null);
+    const m = construir(plan({ progress: [100, 100, 50, 60, 20] }));
+    assert.equal(m.escalaProgreso, "0-100");
+    assert.equal(m.tareas[2].progreso, 0.5);
+});
+
+test("progreso fuera de rango se marca, no se corrige en silencio", () => {
+    const m = construir(plan({ progress: [1, 1, 1.5e0 * 100, 60, -10] }));
+    assert.equal(m.escalaProgreso, "0-100");
+    assert.ok(m.tareas[2].avisos.includes("progresoFueraRango"));
+    assert.ok(m.tareas[4].avisos.includes("progresoFueraRango"));
+    assert.equal(m.cuentas.progresoFueraRango, 2);
+});
+
+test("sin fechas y fin antes que inicio: se cuentan, nunca se intercambian", () => {
+    const m = construir(plan({
+        start: [null, D(2027, 4, 2), D(2027, 11, 10), D(2027, 10, 4), D(2027, 10, 18)],
+        end: [null, D(2027, 4, 2), D(2027, 11, 1), D(2027, 10, 14), D(2027, 10, 21)],
+    }));
+    assert.ok(m.tareas[0].avisos.includes("sinFechas"));
+    assert.ok(m.tareas[2].avisos.includes("finAntesInicio"));
+    assert.equal(m.tareas[2].inicio, dia(2027, 11, 10));
+    assert.equal(m.tareas[2].fin, dia(2027, 11, 1));
+    assert.deepEqual([m.cuentas.sinFechas, m.cuentas.finAntesInicio], [1, 1]);
+    // la tarea sin fechas va al final de su grupo
+    const design = grupo(m, "Alpha", "Design").tareas;
+    assert.equal(design[design.length - 1].nombre, "Wireframes");
+});
+
+test("Duration cuando falta End (fin inclusivo); End manda si llegan los dos", () => {
+    const m = construir(plan({ end: [null, null, D(2027, 4, 14), null, null], duration: [10, 1, 99, 11, 4] }));
+    assert.equal(m.tareas[0].fin, dia(2027, 3, 31));   // 22-03 + 10 días = 31-03
+    assert.equal(m.tareas[2].fin, dia(2027, 4, 14));   // End manda
+    assert.equal(m.tareas[3].fin, dia(2027, 10, 14));
+});
+
+test("hito con una sola fecha", () => {
+    const m = construir(plan({ start: [D(2027, 3, 22), null, D(2027, 4, 5), D(2027, 10, 4), D(2027, 10, 18)] }));
+    assert.equal(m.tareas[1].inicio, dia(2027, 4, 2));
+    assert.equal(m.tareas[1].fin, dia(2027, 4, 2));
+    assert.ok(esHito("Yes") && esHito(1) && esHito(true) && esHito("x"));
+    assert.ok(!esHito("No") && !esHito(0) && !esHito("") && !esHito(null) && !esHito("false"));
+});
+
+test("orden por fecha de inicio, sea cual sea el orden de llegada", () => {
+    const e = plan();
+    const orden = [4, 2, 0, 3, 1];
+    const re = (a?: any[]) => a && orden.map(i => a[i]);
+    const m = construir({
+        ...e, task: re(e.task), taskId: re(e.taskId), start: re(e.start), end: re(e.end), progress: re(e.progress),
+        milestone: re(e.milestone), predecessors: re(e.predecessors), grupos: e.grupos!.map(re),
+    });
+    assert.deepEqual(m.raiz.grupos.map(g => g.nombre), ["Alpha", "Beta"]);
+    assert.deepEqual(grupo(m, "Alpha").grupos.map(g => g.nombre), ["Design", "Build"]);
+    assert.deepEqual(grupo(m, "Beta", "Build").tareas.map(t => t.id), ["4", "5"]);
+});
+
+test("enlaces fin→inicio y enlace incumplido", () => {
+    const m = construir(plan());
+    // 1→2: Review (02-04) empieza después de Wireframes (31-03): cumple
+    // 2→3: Code (05-04) tras el hito Review (02-04): cumple
+    // 4→5: Testing 5 (18-10) empieza antes del fin de Testing 4 (14-10)? no: 18 > 14, cumple
+    assert.equal(m.enlaces.length, 3);
+    assert.ok(m.enlaces.every(l => !l.incumplido));
+    const m2 = construir(plan({ start: [D(2027, 3, 22), D(2027, 3, 31), D(2027, 4, 2), D(2027, 10, 4), D(2027, 10, 14)] }));
+    const inc = m2.enlaces.filter(l => l.incumplido).map(l => `${l.desde.id}>${l.hasta.id}`);
+    // 1→2: el hito Review el 31-03, mismo día que acaba Wireframes → incumplido (debe ser el día siguiente)
+    // 2→3: Code empieza el día del hito → cumple; 4→5: empieza el 14-10, día del fin de 4 → incumplido
+    assert.deepEqual(inc, ["1>2", "4>5"]);
+});
+
+test("predecesoras que no están (filtradas o mal escritas) se cuentan", () => {
+    const m = construir(plan({ predecessors: [null, "1, 99", "2;3", null, "4"] }));
+    assert.equal(m.predecesorasNoEncontradas, 2);    // 99 no existe; 3 es la propia tarea
+    assert.deepEqual(partirPredecesoras("3, 5;7  8"), ["3", "5", "7", "8"]);
+    assert.deepEqual(partirPredecesoras(12), ["12"]);
+});
+
+test("resaltado: las filas con highlight no nulo; el grupo cuenta sus resaltadas", () => {
+    const hl = [null, null, null, D(2027, 10, 4), D(2027, 10, 18)];
+    const m = construir(plan({ resalte: hl }));
+    assert.ok(m.hayResalte);
+    assert.deepEqual(m.tareas.map(t => t.resaltada), [false, false, false, true, true]);
+    assert.equal(grupo(m, "Beta").resaltados, 2);
+    assert.equal(grupo(m, "Alpha").resaltados, 0);
+    assert.ok(!construir(plan()).hayResalte);
+});
+
+test("fechas con hora: se detectan para avisar", () => {
+    const conH = construir(plan({ start: plan().start!.map((_, i) => new Date(2027, 2, 22 + i, 9, 30).toISOString()) }));
+    assert.ok(conH.conHora);
+    assert.ok(!construir(plan()).conHora);
+});
+
+test("vencidas a la fecha de corte", () => {
+    const m = construir(plan());
+    assert.deepEqual(vencidas(m, dia(2027, 10, 20)).map(t => t.id), ["3", "4"]);
+    assert.deepEqual(vencidas(m, dia(2027, 4, 1)).map(t => t.id), []);
+});
+
+test("solo grupos de hitos: sin progreso", () => {
+    const m = construir({ filas: 2, task: ["Kick-off", "Go-live"], grupos: [["G", "G"]], start: [D(2027, 1, 4), D(2027, 12, 1)],
+        end: [null, null], progress: [null, null], milestone: ["Yes", "Yes"] });
+    const g = grupo(m, "G");
+    assert.ok(g.soloHitos);
+    assert.equal(g.progreso, null);
+    assert.equal(g.inicio, dia(2027, 1, 4));
+    assert.equal(g.fin, dia(2027, 12, 1));
+});

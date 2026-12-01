@@ -1,0 +1,307 @@
+/*
+ * Modelo del Gantt: de las columnas que llegan de Power BI a tareas, árbol de grupos con resúmenes, enlaces y avisos.
+ * Puro (sin DOM ni API de Power BI) para poder probarlo: el visual adapta el DataView a `Entrada` y llama a `construir`.
+ *
+ * Reglas comprobadas en Desktop/servicio (01-12-2026, utillaje/notas/gantt-prueba-diagnostico.md):
+ *  - Power BI agrega Start y End con Min aunque sean fechas → los resúmenes de grupo se calculan aquí, desde las tareas.
+ *  - Las filas llegan en cualquier orden → se ordena siempre aquí.
+ *  - Sin Task ID, dos tareas homónimas del mismo grupo llegan fundidas y no se puede detectar: se avisa en la guía.
+ * Nada se corrige en silencio: fin < inicio no se intercambia, % fuera de rango se marca, filas sin fecha se cuentan.
+ */
+import { Dia, aDia, duracion, minutosDelDia } from "./fechas";
+
+export type Valor = unknown;
+
+export interface Entrada {
+    filas: number;
+    task?: Valor[];
+    taskId?: Valor[];
+    grupos?: Valor[][];          // hasta 3 columnas, de fuera a dentro
+    start?: Valor[];
+    end?: Valor[];
+    duration?: Valor[];
+    progress?: Valor[];
+    milestone?: Valor[];
+    predecessors?: Valor[];
+    /** highlights de Start (o de la primera medida con highlights); null = sin resaltado en el informe */
+    resalte?: Valor[] | null;
+}
+
+export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "conHora" | "duplicada";
+
+export interface Tarea {
+    fila: number;                // índice en el DataView (para la selección)
+    clave: string;
+    id: string | null;
+    nombre: string;
+    ruta: string[];
+    inicio: Dia | null;
+    fin: Dia | null;
+    progreso: number | null;     // 0–1 ya normalizado; null si no hay campo o valor
+    hito: boolean;
+    predecesoras: string[];
+    resaltada: boolean;
+    avisos: CodigoAviso[];
+}
+
+export interface Grupo {
+    clave: string;
+    nombre: string;
+    nivel: number;               // 0 = primer campo de Group
+    grupos: Grupo[];
+    tareas: Tarea[];
+    inicio: Dia | null;
+    fin: Dia | null;
+    progreso: number | null;     // ponderado por duración
+    nTareas: number;             // tareas (sin hitos) en todo el subárbol
+    soloHitos: boolean;
+    resaltados: number;          // tareas resaltadas en el subárbol
+}
+
+export interface Enlace {
+    desde: Tarea;                // predecesora
+    hasta: Tarea;                // sucesora
+    incumplido: boolean;         // la sucesora empieza antes de que termine la predecesora (fin→inicio)
+}
+
+export interface Modelo {
+    raiz: Grupo;                 // nivel -1, sin nombre
+    tareas: Tarea[];
+    enlaces: Enlace[];
+    predecesorasNoEncontradas: number;
+    escalaProgreso: "0-1" | "0-100" | null;
+    hayResalte: boolean;
+    conHora: boolean;            // alguna fecha trae hora ≠ 00:00 (se trunca al día, con aviso)
+    rango: { inicio: Dia; fin: Dia } | null;
+    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; duplicadas: number };
+}
+
+const SEP = "␟";
+
+function texto(v: Valor): string {
+    if (v === null || v === undefined) return "";
+    if (v instanceof Date) return v.toISOString();
+    return String(v);
+}
+
+function numero(v: Valor): number | null {
+    if (v === null || v === undefined || v === "") return null;
+    const n = typeof v === "number" ? v : Number(v);
+    return isFinite(n) ? n : null;
+}
+
+/** Hito: cualquier valor salvo vacío, 0, false, "no", "false", "0", "n". */
+export function esHito(v: Valor): boolean {
+    if (v === null || v === undefined || v === false || v === 0) return false;
+    const s = String(v).trim().toLowerCase();
+    return !(s === "" || s === "0" || s === "false" || s === "no" || s === "n" || s === "falso");
+}
+
+/** "3, 5;7" / 3 / "T-12 T-13" → ["3","5","7"]. */
+export function partirPredecesoras(v: Valor): string[] {
+    if (v === null || v === undefined || v === "") return [];
+    return String(v).split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
+}
+
+/** Escala de la columna de progreso: si algún valor pasa de 1 (con margen), toda la columna va en 0–100. */
+export function escalaDeProgreso(vals: Valor[] | undefined): "0-1" | "0-100" | null {
+    if (!vals) return null;
+    let alguno = false;
+    for (const v of vals) {
+        const n = numero(v);
+        if (n === null) continue;
+        alguno = true;
+        if (n > 1.0001) return "0-100";
+    }
+    return alguno ? "0-1" : null;
+}
+
+function grupoVacio(clave: string, nombre: string, nivel: number): Grupo {
+    return { clave, nombre, nivel, grupos: [], tareas: [], inicio: null, fin: null, progreso: null, nTareas: 0, soloHitos: false, resaltados: 0 };
+}
+
+function ordenarTareas(a: Tarea, b: Tarea): number {
+    const ai = a.inicio ?? a.fin, bi = b.inicio ?? b.fin;
+    if (ai !== bi) {
+        if (ai === null) return 1;
+        if (bi === null) return -1;
+        return ai - bi;
+    }
+    const af = a.fin ?? Infinity, bf = b.fin ?? Infinity;
+    if (af !== bf) return af - bf;
+    return a.nombre.localeCompare(b.nombre) || a.fila - b.fila;
+}
+
+function ordenarGrupos(a: Grupo, b: Grupo): number {
+    if (a.inicio !== b.inicio) {
+        if (a.inicio === null) return 1;
+        if (b.inicio === null) return -1;
+        return a.inicio - b.inicio;
+    }
+    return a.nombre.localeCompare(b.nombre);
+}
+
+/** Resumen del subárbol: inicio más temprano, fin más tardío, progreso ponderado por duración. */
+function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
+    let ini: Dia | null = null, fin: Dia | null = null;
+    let peso = 0, hecho = 0, nTareas = 0, hitos = 0, resaltados = 0;
+    const abarcar = (i: Dia | null, f: Dia | null) => {
+        for (const x of [i, f]) {
+            if (x === null) continue;
+            if (ini === null || x < ini) ini = x;
+            if (fin === null || x > fin) fin = x;
+        }
+    };
+    for (const t of g.tareas) {
+        if (t.resaltada) resaltados++;
+        if (t.hito) {
+            hitos++;
+            abarcar(t.inicio ?? t.fin, t.inicio ?? t.fin);
+            continue;
+        }
+        nTareas++;
+        const valida = t.inicio !== null && t.fin !== null && t.fin >= t.inicio;
+        if (valida) abarcar(t.inicio, t.fin);
+        else abarcar(t.inicio, t.fin);  // una fecha sola o fin<inicio: amplía el rango igualmente (se ve)
+        if (valida && t.progreso !== null) {
+            const d = duracion(t.inicio as Dia, t.fin as Dia);
+            peso += d;
+            hecho += d * Math.min(1, Math.max(0, t.progreso));
+        }
+    }
+    for (const h of g.grupos) {
+        const r = resumir(h);
+        abarcar(h.inicio, h.fin);
+        peso += r.peso;
+        hecho += r.hecho;
+        nTareas += h.nTareas;
+        hitos += r.hitos;
+        resaltados += h.resaltados;
+    }
+    g.inicio = ini;
+    g.fin = fin;
+    g.nTareas = nTareas;
+    g.resaltados = resaltados;
+    g.soloHitos = nTareas === 0 && hitos > 0;
+    g.progreso = peso > 0 ? hecho / peso : null;
+    return { peso, hecho, hitos };
+}
+
+function ordenarArbol(g: Grupo): void {
+    g.tareas.sort(ordenarTareas);
+    g.grupos.forEach(ordenarArbol);
+    g.grupos.sort(ordenarGrupos);
+}
+
+export function construir(e: Entrada): Modelo {
+    const escala = escalaDeProgreso(e.progress);
+    const hayResalte = !!e.resalte;
+    const grupos = (e.grupos ?? []).slice(0, 3);
+    const raiz = grupoVacio("", "", -1);
+    const indice = new Map<string, Grupo>();
+    const tareas: Tarea[] = [];
+    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, duplicadas: 0 };
+    let conHora = false;
+    const vistas = new Map<string, Tarea>();
+
+    for (let i = 0; i < e.filas; i++) {
+        const ruta = grupos.map(c => texto(c[i]));
+        const nombre = texto(e.task?.[i]);
+        const idv = e.taskId ? texto(e.taskId[i]) : "";
+        const id = idv === "" ? null : idv;
+
+        const sv = e.start?.[i], ev = e.end?.[i];
+        let inicio = aDia(sv);
+        let fin = aDia(ev);
+        for (const v of [sv, ev]) {
+            const m = minutosDelDia(v);
+            if (m !== null && m !== 0) conHora = true;
+        }
+        if (fin === null && inicio !== null && e.duration) {
+            const d = numero(e.duration[i]);
+            if (d !== null && d >= 0) fin = inicio + Math.max(1, Math.round(d)) - 1;
+        }
+        const hito = e.milestone ? esHito(e.milestone[i]) : false;
+        if (hito && inicio === null) inicio = fin;
+        if (hito && fin === null) fin = inicio;
+
+        const avisos: CodigoAviso[] = [];
+        let progreso: number | null = null;
+        if (e.progress) {
+            const n = numero(e.progress[i]);
+            if (n !== null) {
+                progreso = escala === "0-100" ? n / 100 : n;
+                if (progreso < 0 || progreso > 1.0001) { avisos.push("progresoFueraRango"); cuentas.progresoFueraRango++; }
+            }
+        }
+        if (inicio === null && fin === null) { avisos.push("sinFechas"); cuentas.sinFechas++; }
+        else if (inicio !== null && fin !== null && fin < inicio) { avisos.push("finAntesInicio"); cuentas.finAntesInicio++; }
+
+        const clave = id !== null ? `id${SEP}${id}` : `r${SEP}${ruta.join(SEP)}${SEP}${nombre}`;
+        const t: Tarea = {
+            fila: i, clave, id, nombre, ruta, inicio, fin, progreso, hito,
+            predecesoras: e.predecessors ? partirPredecesoras(e.predecessors[i]) : [],
+            resaltada: hayResalte && e.resalte![i] !== null && e.resalte![i] !== undefined,
+            avisos,
+        };
+        const previa = vistas.get(clave);
+        if (previa) {
+            // misma clave dos veces (otra categoría las separa, o Task ID repetido): se ven las dos y se avisa
+            t.clave = `${clave}${SEP}${i}`;
+            if (!previa.avisos.includes("duplicada")) { previa.avisos.push("duplicada"); cuentas.duplicadas++; }
+            t.avisos.push("duplicada");
+            cuentas.duplicadas++;
+        } else vistas.set(clave, t);
+        if (hito) cuentas.hitos++; else cuentas.tareas++;
+        tareas.push(t);
+
+        let padre = raiz;
+        for (let n = 0; n < ruta.length; n++) {
+            const k = ruta.slice(0, n + 1).join(SEP);
+            let g = indice.get(k);
+            if (!g) {
+                g = grupoVacio(k, ruta[n], n);
+                indice.set(k, g);
+                padre.grupos.push(g);
+            }
+            padre = g;
+        }
+        padre.tareas.push(t);
+    }
+
+    resumir(raiz);
+    ordenarArbol(raiz);
+
+    // enlaces fin→inicio: por Task ID; sin Task ID, por nombre si es único
+    const porId = new Map<string, Tarea>();
+    const porNombre = new Map<string, Tarea | null>();
+    for (const t of tareas) {
+        if (t.id !== null) porId.set(t.id, t);
+        porNombre.set(t.nombre, porNombre.has(t.nombre) ? null : t);
+    }
+    const usarId = !!e.taskId;
+    const enlaces: Enlace[] = [];
+    let noEncontradas = 0;
+    for (const t of tareas) {
+        for (const p of t.predecesoras) {
+            const desde = usarId ? porId.get(p) : porNombre.get(p) ?? undefined;
+            if (!desde || desde === t) { noEncontradas++; continue; }
+            // fin→inicio: la sucesora puede empezar el día siguiente al fin (el mismo día si la predecesora es un hito)
+            const limite = desde.fin === null ? null : desde.hito ? desde.fin : desde.fin + 1;
+            const incumplido = t.inicio !== null && limite !== null && t.inicio < limite;
+            enlaces.push({ desde, hasta: t, incumplido });
+        }
+    }
+
+    return {
+        raiz, tareas, enlaces, predecesorasNoEncontradas: noEncontradas, escalaProgreso: escala, hayResalte, conHora,
+        rango: raiz.inicio !== null && raiz.fin !== null ? { inicio: raiz.inicio, fin: raiz.fin } : null,
+        cuentas,
+    };
+}
+
+/** Vencidas a una fecha de corte: fin < corte y progreso < 100 % (los hitos, si su fecha pasó sin completarse). */
+export function vencidas(m: Modelo, corte: Dia): Tarea[] {
+    return m.tareas.filter(t => t.fin !== null && t.fin < corte && (t.progreso === null ? false : t.progreso < 0.9999)
+        && !t.avisos.includes("finAntesInicio"));
+}

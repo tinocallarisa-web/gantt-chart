@@ -10,5 +10,5 @@
         "outDir": "./.tmp/test/",
         "rootDir": "."
     },
-    "files": ["test/fechas.spec.ts", "src/fechas.ts"]
+    "files": ["test/fechas.spec.ts", "test/modelo.spec.ts", "src/fechas.ts", "src/modelo.ts"]
 }
