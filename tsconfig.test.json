@@ -1,0 +1,14 @@
+{
+    "compilerOptions": {
+        "target": "ES2019",
+        "module": "commonjs",
+        "moduleResolution": "Node",
+        "strict": false,
+        "esModuleInterop": true,
+        "lib": ["ES2019", "DOM"],
+        "types": ["node"],
+        "outDir": "./.tmp/test/",
+        "rootDir": "."
+    },
+    "files": ["test/fechas.spec.ts", "src/fechas.ts"]
+}
