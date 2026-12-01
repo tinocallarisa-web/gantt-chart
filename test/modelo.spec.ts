@@ -176,3 +176,12 @@ test("solo grupos de hitos: sin progreso", () => {
     assert.equal(g.inicio, dia(2027, 1, 4));
     assert.equal(g.fin, dia(2027, 12, 1));
 });
+
+test("orden por nombre y por orden del modelo", () => {
+    const porNombre = construir(plan({ orden: "name" }));
+    assert.deepEqual(grupo(porNombre, "Alpha", "Design").tareas.map(t => t.nombre), ["Review", "Wireframes"]);
+    assert.deepEqual(grupo(porNombre, "Alpha").grupos.map(g => g.nombre), ["Build", "Design"]);
+    const modelo = construir(plan({ orden: "model" }));
+    assert.deepEqual(grupo(modelo, "Alpha").grupos.map(g => g.nombre), ["Design", "Build"]);
+    assert.deepEqual(grupo(modelo, "Alpha", "Design").tareas.map(t => t.id), ["1", "2"]);
+});

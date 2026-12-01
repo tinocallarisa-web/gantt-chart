@@ -1,0 +1,189 @@
+# -*- coding: utf-8 -*-
+"""Simulador Playwright del Gantt: ver el visual dibujado antes de pasarlo a Desktop, y capturas para la ficha.
+
+Carga la última build (.tmp/drop/visual.js) con un host simulado y un dataView categorical como el que llega de
+verdad (comprobado el 01-12-2026): fechas como texto ISO en UTC de la medianoche local, type.dateTime, Start/End
+agregados con Min. No reproduce el motor de Power BI: licencia, tooltips y menús reales solo se ven en Desktop.
+
+Uso:  node build-test.js && python tools/simulador/harness.py   → tools/simulador/capturas/*.png
+"""
+import asyncio, io, json, os, random
+from datetime import date, timedelta
+from playwright.async_api import async_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BUNDLE = os.path.join(ROOT, ".tmp", "drop", "visual.js")
+CSS = os.path.join(ROOT, ".tmp", "drop", "visual.css")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "capturas")
+GUID = json.load(io.open(os.path.join(ROOT, ".tmp", "drop", "pbiviz.json"), encoding="utf-8"))["visual"]["guid"]
+
+STUB = r"""
+window.__ev = [];
+window.powerbi = { visuals: { plugins: {} }, extensibility: {} };
+(function(){
+ const PAL = ['#118DFF','#12239E','#E66C37','#6B007B','#E044A7','#744EC2','#D9B300','#D64550','#197278','#1AAB40'];
+ let pi = 0; const pmap = {};
+ function mkId(k){ return { __k:k, getKey(){return k;}, getSelector(){return {k};}, equals(o){return !!o && o.__k===k;}, includes(o){ return !!o && o.__k===k; } }; }
+ let sel = [];
+ window.__host = {
+  eventService: { renderingStarted(){ __ev.push('S'); }, renderingFinished(){ __ev.push('F'); }, renderingFailed(o,m){ __ev.push('X'); console.error('FAILED', m); } },
+  createSelectionManager(){ return { select(ids){ sel = Array.isArray(ids) ? ids : [ids]; return Promise.resolve(sel); }, clear(){ sel = []; return Promise.resolve(); }, getSelectionIds(){ return sel; },
+     hasSelection(){ return sel.length > 0; }, registerOnSelectCallback(){}, showContextMenu(){ return Promise.resolve(); } }; },
+  createSelectionIdBuilder(){ const k=[]; return { withCategory(c,i){ k.push(c.source.queryName+'='+c.values[i]); return this; },
+     withMeasure(m){ k.push(m); return this; }, withSeries(){ return this; }, createSelectionId(){ return mkId(k.join('|')); } }; },
+  createLocalizationManager(){ return { getDisplayName(k){ return k; } }; },
+  tooltipService: { show(o){ window.__tip = o; }, move(){}, hide(){} },
+  subSelectionService: { subSelect(){}, updateRegionOutlines(){} },
+  hostCapabilities: { allowInteractions: true }, locale: 'en-US',
+  colorPalette: { isHighContrast:false, foreground:{value:'#252423'}, background:{value:'#FFFFFF'}, foregroundSelected:{value:'#1AEBFF'},
+    foregroundNeutralSecondary:{value:'#605E5C'}, foregroundNeutralLight:{value:'#E1DFDD'}, backgroundNeutral:{value:'#E1DFDD'}, hyperlink:{value:'#118DFF'},
+    getColor(k){ if (!(k in pmap)) pmap[k] = PAL[(pi++) % PAL.length]; return {value: pmap[k]}; } },
+  fetchMoreData(){ return false; }, persistProperties(o){ window.__persist = o; }, launchUrl(){}, displayWarningIcon(){}, hideWarningIcon(){},
+ };
+ // Fechas como las manda Power BI: medianoche LOCAL en ISO UTC.
+ window.__fix = function(dv){
+  if (!dv) return dv;
+  for (const c of (dv.categorical.values || [])) c.values = c.values.map(v => (v && v.__d) ? (([y,m,d]) => new Date(y, m-1, d).toISOString())(v.__d.split('-').map(Number)) : v);
+  for (const c of (dv.categorical.values || [])) if (c.highlights) c.highlights = c.highlights.map(v => (v && v.__d) ? (([y,m,d]) => new Date(y, m-1, d).toISOString())(v.__d.split('-').map(Number)) : v);
+  return dv;
+ };
+})();
+"""
+
+# ── Plan de ejemplo: Begudes Nord lanza una bebida (empresa ficticia de la cartera) ─────────────────────────────
+random.seed(7)
+FASES = {
+    "Launch Nord Tonic": [("Research", ["Market study", "Consumer panel", "Pricing test"]),
+                          ("Design", ["Recipe", "Bottle design", "Label approval"]),
+                          ("Production", ["Line setup", "Pilot batch", "Quality sign-off"]),
+                          ("Go to market", ["Distributor kit", "Trade fair", "Launch"])],
+    "New warehouse": [("Planning", ["Site survey", "Permits", "Budget approval"]),
+                      ("Build", ["Foundations", "Structure", "Racking", "WMS install"]),
+                      ("Move", ["Stock transfer", "Go-live"])],
+    "ERP upgrade": [("Analysis", ["Process review", "Gap analysis"]),
+                    ("Delivery", ["Configuration", "Data migration", "Testing", "Training"]),
+                    ("Cutover", ["Dry run", "Cutover weekend", "Hypercare"])],
+}
+HITOS = {"Label approval", "Quality sign-off", "Launch", "Budget approval", "Go-live", "Cutover weekend"}
+STATUS = date(2027, 5, 17)
+
+
+def plan(n_extra=0):
+    filas = []
+    tid = 0
+    ini_proy = {"Launch Nord Tonic": date(2027, 1, 11), "New warehouse": date(2027, 2, 1), "ERP upgrade": date(2027, 3, 8)}
+    for proy, fases in FASES.items():
+        d = ini_proy[proy]
+        prev = None
+        for fase, tareas in fases:
+            for t in tareas:
+                tid += 1
+                hito = t in HITOS
+                dur = 0 if hito else random.choice([5, 8, 10, 12, 15, 20, 25])
+                start = d
+                end = d + timedelta(days=max(0, dur - 1))
+                if end < STATUS:
+                    prog = 1.0 if random.random() > 0.25 else round(random.uniform(0.5, 0.9), 2)
+                elif start < STATUS:
+                    prog = round(min(0.95, (STATUS - start).days / max(1, dur) * random.uniform(0.6, 1.1)), 2)
+                else:
+                    prog = 0.0
+                filas.append({"id": tid, "proj": proy, "phase": fase, "task": t, "start": start, "end": end, "prog": prog,
+                              "ms": "Yes" if hito else None, "pred": str(prev) if prev else None,
+                              "owner": random.choice(["Anna", "Marc", "Laia", "Jordi", "Núria"])})
+                prev = tid
+                d = end + timedelta(days=1 if hito else random.choice([1, 2, 3]))
+                if random.random() < 0.3:
+                    d -= timedelta(days=random.choice([2, 4]))     # solapes: algunas sucesoras empiezan antes (enlace incumplido)
+    for i in range(n_extra):
+        tid += 1
+        s = date(2027, 1, 4) + timedelta(days=random.randint(0, 300))
+        filas.append({"id": tid, "proj": f"Proj{i % 12:02d}", "phase": f"Phase {i % 5}", "task": f"Task {tid}", "start": s,
+                      "end": s + timedelta(days=random.randint(2, 40)), "prog": round(random.random(), 2), "ms": None, "pred": None, "owner": "Ops"})
+    random.shuffle(filas)                                          # Power BI no garantiza orden
+    return filas
+
+
+def col(name, query, role, vals, fmt=None, measure=False, date_=False):
+    src = {"displayName": name, "queryName": query, "roles": {role: True}, "type": {"dateTime": True} if date_ else ({"numeric": True} if measure else {"text": True})}
+    if fmt: src["format"] = fmt
+    if measure: src["isMeasure"] = True
+    return {"source": src, "values": vals}
+
+
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True):
+    D = lambda x: {"__d": x.isoformat()}
+    cats = []
+    nombres = {"proj": "Project", "phase": "Phase"}
+    for g in groups:
+        cats.append(col(nombres[g], "Plan." + nombres[g], "group", [f[g] for f in filas]))
+    if task:
+        cats.append(col("Task", "Plan.Task", "task", [f["task"] for f in filas]))
+        cats.append(col("Task ID", "Plan.TaskID", "taskId", [f["id"] for f in filas]))
+    cats.append(col("Milestone", "Plan.Milestone", "milestone", [f["ms"] for f in filas]))
+    if legend: cats.append(col("Owner", "Plan.Owner", "legend", [f["owner"] for f in filas]))
+    if resource: cats.append(col("Owner", "Plan.Owner", "resource", [f["owner"] for f in filas]))
+    if deps: cats.append(col("Predecessors", "Plan.Predecessors", "predecessors", [f["pred"] for f in filas]))
+    vals = [col("First Start", "Min(Plan.Start)", "start", [D(f["start"]) for f in filas], "D", True, True),
+            col("First End", "Min(Plan.End)", "end", [D(f["end"]) for f in filas], "D", True, True),
+            col("Sum of Progress", "Sum(Plan.Progress)", "progress", [f["prog"] for f in filas], "0%", True)]
+    if status:
+        vals.append(col("Status date", "Max(Plan.Status)", "statusDate", [D(STATUS) for _ in filas], "D", True, True))
+    if hl:
+        for v in vals:
+            v["highlights"] = [v["values"][i] if hl(f) else None for i, f in enumerate(filas)]
+    return {"metadata": {"columns": [c["source"] for c in cats + vals], "objects": objects or {}},
+            "categorical": {"categories": cats, "values": vals}}
+
+
+async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None):
+    pg = await browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=dpr)
+    errs = []
+    pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    await pg.set_content(f"<html><body style='margin:0;background:#FFFFFF'><div id='host' style='position:relative;width:{W}px;height:{H}px;overflow:hidden'></div></body></html>")
+    await pg.add_style_tag(path=CSS)
+    await pg.add_script_tag(content=STUB)
+    await pg.add_script_tag(path=BUNDLE)
+    await pg.evaluate("(g) => { window.__v = powerbi.visuals.plugins[g].create({ element: document.getElementById('host'), host: __host }); }", GUID)
+    await pg.evaluate("([dv, W, H, vm]) => __v.update({ dataViews: dv ? [__fix(dv)] : [], viewport: {width: W, height: H}, type: 2, operationKind: 0, viewMode: vm })",
+                      [dv, W, H, view])
+    await pg.wait_for_timeout(500)
+    if accion:
+        await accion(pg)
+        await pg.wait_for_timeout(400)
+    await pg.screenshot(path=os.path.join(OUT, name + ".png"))
+    ev = await pg.evaluate("() => __ev.join('')")
+    await pg.close()
+    print(f"  {name:30s} {W}x{H}  eventos {ev}  {'ERRORES: ' + '; '.join(errs[:3]) if errs else ''}")
+
+
+async def main():
+    os.makedirs(OUT, exist_ok=True)
+    P = plan()
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        await shot(b, "01_plan", dataview(P, status=True), 1100, 620)
+        await shot(b, "02_report_size", dataview(P, status=True), 640, 360)
+        await shot(b, "03_deps_pro", dataview(P, deps=True, status=True), 1100, 620)
+        await shot(b, "04_legend", dataview(P, legend=True, status=True, objects={"bars": {"labelContent": "progress"}}), 1100, 620)
+        await shot(b, "05_collapsed_l1", dataview(P, status=True, objects={"layout": {"startCollapsed": "1"}}), 900, 300)
+        await shot(b, "06_highlight", dataview(P, status=True, hl=lambda f: f["proj"] == "New warehouse"), 1100, 620)
+        await shot(b, "07_small", dataview(P, status=True), 360, 220)
+        await shot(b, "08_big_fit", dataview(plan(1500), status=True), 1100, 620)
+        await shot(b, "09_big_nofit", dataview(plan(1500), status=True, objects={"layout": {"fitToFrame": False}}), 1100, 620)
+        await shot(b, "10_landing", None, 640, 400)
+        await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
+        for st in ("boardroom", "aurora"):
+            await shot(b, "12_style_" + st, dataview(P, deps=True, status=True, objects={"style": {"template": st}}), 900, 520)
+
+        async def plegar(pg):
+            await pg.click("rect.tcg-chev-hit")
+        await shot(b, "13_toggle", dataview(P, status=True), 900, 520, accion=plegar)
+        await shot(b, "14_tooltip", dataview(P, status=True), 900, 520,
+                   accion=lambda pg: pg.hover("g[data-k^='t:'] rect.tcg-hit"))
+        await b.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

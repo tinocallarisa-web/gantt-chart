@@ -1,145 +1,1480 @@
 "use strict";
 /*
- * Gantt Chart by TCViz — BUILD DE DIAGNÓSTICO (01-12-2026).
- * No es el visual: solo escribe en pantalla cómo le llegan los datos para las 13 comprobaciones de
- * utillaje/notas/gantt-SPEC.md §12 (tipo de dato y agregación de las fechas, zona horaria, resaltados, viewMode,
- * persistencia desde un clic, selección/marcadores, drill, filas y segmentos). Todo con textContent.
+ * Gantt Chart by TCViz.
+ * Especificación: utillaje/notas/gantt-SPEC.md. Datos comprobados en Desktop y servicio: gantt-prueba-diagnostico.md.
+ *
+ * Piezas: fechas.ts (día natural), modelo.ts (tareas, grupos, resúmenes, enlaces, avisos), escala.ts (cabecera de
+ * tiempo), settings.ts (panel). Aquí: leer el DataView, dibujar (SVG con filas virtualizadas), interacción, licencia
+ * y panel de formato. Plegar, hacer scroll y encajar repintan por dentro, sin this.update(): eventos de render 1:1.
  */
 import powerbi from "powerbi-visuals-api";
 import "./../style/visual.less";
+import { dataViewWildcard } from "powerbi-visuals-utils-dataviewutils";
+import {
+    HtmlSubSelectableClass, HtmlSubSelectionHelper, SubSelectableDisplayNameAttribute,
+    SubSelectableObjectNameAttribute, SubSelectableTypeAttribute,
+} from "powerbi-visuals-utils-onobjectutils";
+import { createProWatermark, renderProWatermark } from "./comun/watermark";
+import { fontStack, formatterFor } from "./comun/tipografia";
+import { Dia, duracion, hoy, aDia } from "./fechas";
+import { construir, vencidas, Entrada, Grupo, Modelo, Tarea } from "./modelo";
+import { construirEscala, finesDeSemana, textoFecha, Escala, Unidad } from "./escala";
+import { DEFAULTS, PRO_STYLES, STYLE_TOKENS, Settings, StyleTokens, Px, readSettings, tamanos, escalaTexto } from "./settings";
+import { STRINGS } from "./strings";
 
 import VisualConstructorOptions = powerbi.extensibility.visual.VisualConstructorOptions;
 import VisualUpdateOptions = powerbi.extensibility.visual.VisualUpdateOptions;
 import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import ISelectionId = powerbi.visuals.ISelectionId;
+import ISelectionManager = powerbi.extensibility.ISelectionManager;
+import DataView = powerbi.DataView;
+import DataViewCategoryColumn = powerbi.DataViewCategoryColumn;
+import DataViewValueColumn = powerbi.DataViewValueColumn;
 
 const TEST_STAMP = ""; // TEST_STAMP_MARKER
+const SVG = "http://www.w3.org/2000/svg";
+
+// ─── Licencia ─────────────────────────────────────────────────────────────────
+const PLAN_IDS = ["gantt-chart-pro"];
+const OFFER_PREFIX = "tino_callarisa.gantt-chart-tcviz.";
+const STATE_ACTIVE = 1, STATE_WARNING = 2, NOTIFY_GENERAL = 0;
+function matchesPlan(sp: string, planId: string): boolean { return sp === planId || sp.endsWith("." + planId); }
+function isOurPaidPlan(spIdentifier: unknown): boolean {
+    const sp = String(spIdentifier ?? "");
+    if (PLAN_IDS.some(id => matchesPlan(sp, id))) return true;
+    return sp.startsWith(OFFER_PREFIX) && !/free/i.test(sp.slice(OFFER_PREFIX.length));
+}
+
+const URL_GUIDE = "https://tinocallarisa-web.github.io/gantt-chart/support.html";
+const URL_PRODUCT = "https://tcviz.com/product/gantt-chart/?ref=visual-gantt";
+
+/** Tope de identidades al seleccionar un grupo entero (Power BI se vuelve lento con selecciones enormes). */
+const MAX_IDS = 2000;
+
+interface ProFeature { id: string; label: string; }
+
+/** Fila dibujada: un grupo (resumen) o una tarea. */
+interface Fila { tipo: "g" | "t"; nivel: number; g?: Grupo; t?: Tarea; key: string; }
+
+interface Columna { id: string; titulo: string; ancho: number; alinear: "start" | "end"; valor: (f: Fila) => string; }
+
+// ─── Color ────────────────────────────────────────────────────────────────────
+function hexToRgb(hex: string): [number, number, number] | null {
+    const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec((hex || "").trim());
+    if (!m) return null;
+    let h = m[1];
+    if (h.length === 3) h = h.split("").map(c => c + c).join("");
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+function luminance(hex: string): number {
+    const c = hexToRgb(hex);
+    if (!c) return 0.5;
+    const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+}
+function autoInk(bg: string): string { return luminance(bg) > 0.4 ? "#252423" : "#FFFFFF"; }
+
+function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, parent?: Element): SVGElementTagNameMap[K] {
+    const n = document.createElementNS(SVG, tag);
+    for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+    if (parent) parent.appendChild(n);
+    return n;
+}
 
 export class Visual implements IVisual {
     private host: IVisualHost;
-    private root: HTMLElement;
-    private out: HTMLElement;
-    private log: string[] = [];
-    private lastDv: powerbi.DataView | undefined;
-    private segments = 0;
-    private selectionManager: powerbi.extensibility.ISelectionManager;
+    private root: HTMLDivElement;
+    private headSvg: SVGSVGElement;
+    private body: HTMLDivElement;
+    private bodySvg: SVGSVGElement;
+    private legendEl: HTMLDivElement;
+    private footEl: HTMLDivElement;
+    private guideLine: HTMLDivElement;
+    private landingEl: HTMLDivElement;
+    private msgEl: HTMLDivElement;
+    private stampEl: HTMLDivElement;
+    private watermarkEl: HTMLDivElement;
+    private selectionManager: ISelectionManager;
+    private events: powerbi.extensibility.IVisualEventService;
+    private loc: powerbi.extensibility.ILocalizationManager;
+    private s: Settings = DEFAULTS;
+    private px: Px;
+    private lastOptions: VisualUpdateOptions | null = null;
+    private lastDv: DataView | undefined;
+    private destroyed = false;
+
+    // Datos
+    private modelo: Modelo | null = null;
+    private idsDeFila: ISelectionId[] = [];
+    private claveDeId = new Map<string, string>();      // clave de identidad → clave de tarea
+    private tareaPorClave = new Map<string, Tarea>();
+    private reglas: (string | null)[] = [];
+    private leyenda: string[] = [];
+    private leyendaDeFila: (string | null)[] = [];
+    private recurso: (string | null)[] = [];
+    private tips: { name: string; value: string }[][] = [];
+    private nombres = { task: "Task", start: "Start", end: "End", progress: "% Complete", duration: "Duration", resource: "Resource", groups: [] as string[] };
+    private corte: Dia = hoy();
+    private hayCorte = false;
+    private problema: "" | "noTask" | "noDates" | "notDate" = "";
+    private conHoraEnStart = false;
+
+    // Vista
+    private plegados = new Set<string>();
+    private plegadosBase = "";
+    private desplegadoAMano = false;
+    private plegadoParaCaber = 0;
+    private filas: Fila[] = [];
+    private rowH = 24;
+    private escala: Escala | null = null;
+    private gridW = 0;
+    private columnas: Columna[] = [];
+    private chartW = 0;
+    private bodyH = 0;
+    private dibujadas = "";
+    private rafScroll = 0;
+    private persistTimer: number | null = null;
+    private focusKey = "";
+    private keyboardNav = false;
+    private restoredIds: ISelectionId[] = [];
+    private keySeq = 0;
+    private measureCtx: CanvasRenderingContext2D | null = null;
+    private colores = new Map<string, string>();
+    /** Ids únicos de las puntas de flecha (dos visuales en la misma página no deben compartirlos). */
+    private uidMarcas = String(++Visual.instancias) + "_" + Date.now().toString(36);
+    private static instancias = 0;
+
+    // Formato desde el lienzo
+    public visualOnObjectFormatting: powerbi.extensibility.visual.VisualOnObjectFormatting;
+    private subSelectionHelper: HtmlSubSelectionHelper;
+    private formatMode = false;
+
+    // Licencia
+    private isPro = false;
+    private licenseRequested = false;
+    private licenseResolved = false;
+    private licenseEnvUnsupported = false;
+    private lastBlockedNotice = "";
+    private licenseIconShown = false;
+    private licenseIconTimer: number | null = null;
+    private curLook: StyleTokens | null = null;
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        this.events = options.host.eventService;
+        this.loc = options.host.createLocalizationManager();
+        this.selectionManager = options.host.createSelectionManager();
+
+        const div = (cls: string) => { const d = document.createElement("div"); d.className = cls; this.root.appendChild(d); return d; };
         this.root = document.createElement("div");
-        this.root.className = "gantt-diag";
+        this.root.className = "tcg";
         options.element.appendChild(this.root);
-        const bar = document.createElement("div");
-        const b1 = document.createElement("button");
-        b1.textContent = "Save click (persist)";
-        b1.onclick = () => this.saveClick();
-        const b2 = document.createElement("button");
-        b2.textContent = "Select first row";
-        b2.onclick = () => this.selectFirst();
-        const b3 = document.createElement("button");
-        b3.textContent = "Clear selection";
-        b3.onclick = () => { this.selectionManager.clear(); this.note("clear()"); };
-        bar.appendChild(b1); bar.appendChild(b2); bar.appendChild(b3);
-        this.root.appendChild(bar);
-        this.out = document.createElement("div");
-        this.root.appendChild(this.out);
-        this.selectionManager = this.host.createSelectionManager();
-        this.selectionManager.registerOnSelectCallback((ids: ISelectionId[]) => this.note(`onSelect callback: ${ids.length} ids`));
+        this.legendEl = div("tcg-legend");
+        this.headSvg = el("svg", { class: "tcg-head" });
+        this.root.appendChild(this.headSvg);
+        this.body = div("tcg-body");
+        this.bodySvg = el("svg", { class: "tcg-rows", role: "tree", "aria-multiselectable": "true" }, this.body);
+        this.guideLine = div("tcg-export");
+        this.footEl = div("tcg-foot");
+        this.msgEl = div("tcg-msg");
+        this.landingEl = div("tcg-landing");
+        this.stampEl = div("tcg-stamp");
+        this.watermarkEl = createProWatermark(this.root);
+
+        this.subSelectionHelper = HtmlSubSelectionHelper.createHtmlSubselectionHelper({
+            hostElement: options.element,
+            subSelectionService: options.host.subSelectionService,
+            selectionIdCallback: () => undefined,
+        });
+        this.visualOnObjectFormatting = {
+            getSubSelectionStyles: (subs) => this.getSubSelectionStyles(subs),
+            getSubSelectionShortcuts: (subs) => this.getSubSelectionShortcuts(subs),
+            getSubSelectables: (filter) => this.subSelectionHelper.getAllSubSelectables(filter),
+        };
+
+        this.body.addEventListener("scroll", () => {
+            if (this.rafScroll) return;
+            this.rafScroll = window.requestAnimationFrame(() => { this.rafScroll = 0; this.pintarFilas(false); });
+        });
+        this.bodySvg.addEventListener("click", (e) => {
+            if ((e.target as Element).closest?.("[data-k]")) return;
+            if (!this.canInteract || this.formatMode) return;
+            this.selectionManager.clear().then(() => this.paintSelection());
+        });
+        this.bodySvg.addEventListener("contextmenu", (e) => {
+            if ((e.target as Element).closest?.("[data-k]")) return;
+            e.preventDefault();
+            if (!this.canInteract) return;
+            this.selectionManager.showContextMenu({} as ISelectionId, { x: e.clientX, y: e.clientY });
+        });
+        // Marcadores y selección desde fuera: solo repintar. Nunca persistProperties aquí.
+        this.selectionManager.registerOnSelectCallback((ids: ISelectionId[]) => { this.restoredIds = ids || []; this.paintSelection(); });
     }
 
-    private note(t: string): void {
-        this.log.push(`${new Date().toLocaleTimeString()} ${t}`);
-        if (this.log.length > 8) this.log.shift();
-        this.paint();
+    public destroy(): void {
+        this.destroyed = true;
+        this.cancelLicenseIcon();
+        if (this.persistTimer !== null) window.clearTimeout(this.persistTimer);
     }
 
-    private saveClick(): void {
-        const prev = Number((this.lastDv?.metadata?.objects as any)?.diag?.clicks ?? 0);
-        this.host.persistProperties({ merge: [{ objectName: "diag", selector: null as any, properties: { clicks: prev + 1 } }] });
-        this.note(`persistProperties clicks=${prev + 1}`);
+    private get canInteract(): boolean {
+        const h: any = this.host;
+        return (h.hostCapabilities?.allowInteractions ?? h.allowInteractions) !== false;
     }
 
-    private selectFirst(): void {
-        const cat = this.lastDv?.categorical?.categories?.[0];
-        if (!cat) { this.note("no categories"); return; }
-        const id = this.host.createSelectionIdBuilder().withCategory(cat, 0).createSelectionId();
-        this.selectionManager.select(id).then(r => this.note(`select row 0 -> ${r.length} selected`));
+    // ── Textos ────────────────────────────────────────────────────────────────
+
+    /** Primero la tabla del bundle (strings.ts): Desktop solo traduce con getDisplayName las claves de capabilities. */
+    private t(key: string, fallback: string): string {
+        const own = this.stringsFor()?.[key];
+        if (own) return own;
+        try { const v = this.loc.getDisplayName(key); return v && v !== key ? v : fallback; } catch { return fallback; }
     }
+    private stringsFor(): Record<string, string> | undefined {
+        const loc = this.locale;
+        if (!loc || /^en/i.test(loc)) return undefined;
+        if (STRINGS[loc]) return STRINGS[loc];
+        const lang = loc.split("-")[0].toLowerCase();
+        const k = Object.keys(STRINGS).sort().find(x => x.toLowerCase().startsWith(lang + "-"));
+        return k ? STRINGS[k] : undefined;
+    }
+    private get locale(): string { return String((this.host as any)?.locale || "en-US"); }
+
+    // ── Update ────────────────────────────────────────────────────────────────
 
     public update(options: VisualUpdateOptions): void {
-        this.host.eventService.renderingStarted(options);
+        this.events.renderingStarted(options);
         try {
+            this.lastOptions = options;
             const dv = options.dataViews?.[0];
             this.lastDv = dv;
-            const kind = (options as any).operationKind;
-            if (kind === 0) this.segments = 0;
-            if (dv?.metadata?.segment) {
-                this.segments++;
-                const asked = this.host.fetchMoreData(true);
-                this.note(`segment ${this.segments}: fetchMoreData -> ${asked}`);
-            }
-            this.paint(options);
-            this.host.eventService.renderingFinished(options);
+            this.s = readSettings(dv?.metadata?.objects);
+            this.formatMode = !!(options as any).formatMode;
+            this.subSelectionHelper.setFormatMode(this.formatMode);
+            this.leer(dv);
+            if (this.modelo) this.requestLicense();
+            this.draw();
+            this.updateOutlines(options);
+            this.events.renderingFinished(options);
         } catch (e) {
-            this.host.eventService.renderingFailed(options, String(e));
+            this.events.renderingFailed(options, String(e));
+            console.error("[Gantt]", e);
         }
     }
 
-    private desc(v: powerbi.PrimitiveValue): string {
-        if (v === null || v === undefined) return String(v);
-        if (v instanceof Date) {
-            const p = (n: number) => String(n).padStart(2, "0");
-            return `Date local=${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())} ${p(v.getHours())}:${p(v.getMinutes())} iso=${v.toISOString()} tz=${v.getTimezoneOffset()}`;
-        }
-        return `${typeof v} ${JSON.stringify(v)}`;
+    // ── Pro ───────────────────────────────────────────────────────────────────
+
+    private isEditing(): boolean {
+        const vm = (this.lastOptions as any)?.viewMode;
+        return typeof vm === "number" && vm !== 0;
+    }
+    /** Vista previa: sin licencia, editando y con la licencia ya leída. En lectura, siempre el resultado gratuito. */
+    private isPreview(): boolean { return !this.isPro && this.isEditing() && this.licenseResolved && !this.licenseEnvUnsupported; }
+    private get proActive(): boolean { return this.isPro || this.isPreview(); }
+    private roleBound(role: string): boolean { return !!this.lastDv?.metadata?.columns?.some(c => c.roles?.[role]); }
+
+    private attemptedPro(): ProFeature[] {
+        const out: ProFeature[] = [];
+        const add = (on: boolean, id: string, key: string, fb: string) => { if (on) out.push({ id, label: this.t(key, fb) }); };
+        add(this.roleBound("predecessors"), "deps", "Feat_deps", "dependencies");
+        add(this.roleBound("baselineStart") || this.roleBound("baselineEnd"), "baseline", "Feat_baseline", "plan vs actual");
+        add(this.roleBound("gridColumns"), "gridColumns", "Feat_gridColumns", "grid columns");
+        add(this.s.template !== "clean", "style", "Feat_style", "style template");
+        return out;
     }
 
-    private typeOf(c: powerbi.DataViewMetadataColumn): string {
-        const t: any = c.type ?? {};
-        return ["dateTime", "numeric", "integer", "text", "bool", "duration"].filter(k => t[k]).join("/") || "?";
+    /** Ajustes que se dibujan: sin Pro activo, el estilo vuelve al tema del informe. */
+    private effective(): Settings {
+        if (this.proActive || this.s.template === "clean") return this.s;
+        return readSettings(this.lastDv?.metadata?.objects, "clean");
     }
 
-    private paint(options?: VisualUpdateOptions): void {
-        const dv = this.lastDv;
-        const L: string[] = [];
-        L.push(`GANTT DIAG ${TEST_STAMP || "(no stamp)"}`);
-        const hostAny = this.host as any;
-        L.push(`viewMode=${(options as any)?.viewMode ?? "?"} editMode=${(options as any)?.editMode ?? "?"} type=${options?.type ?? "?"} opKind=${(options as any)?.operationKind ?? "?"}`);
-        L.push(`hostEnv=${hostAny.hostEnv ?? "?"} locale=${this.host.locale} allowInteractions=${(this.host as any).hostCapabilities?.allowInteractions}`);
-        const now = new Date();
-        L.push(`now local=${now.toString()}  tzOffsetNow=${now.getTimezoneOffset()} min  (marzo/octubre: ver si cambia)`);
-        L.push(`saved clicks (persist)=${(dv?.metadata?.objects as any)?.diag?.clicks ?? "none"}   segments=${this.segments} segmentFlag=${!!dv?.metadata?.segment}`);
+    private hc(): { on: boolean; fg: string; bg: string; sel: string } {
+        const p: any = this.host.colorPalette;
+        const sys = !!p?.isHighContrast;
+        const on = sys || this.s.hcMode === "on";
+        return { on, fg: sys ? (p?.foreground?.value || "#000000") : "#000000", bg: sys ? (p?.background?.value || "#FFFFFF") : "#FFFFFF",
+            sel: sys ? (p?.foregroundSelected?.value || p?.foreground?.value || "#000000") : "#000000" };
+    }
+
+    private inkMain(): string {
+        const p: any = this.host.colorPalette;
+        return this.hc().on ? this.hc().fg : (this.curLook?.text ?? p?.foreground?.value ?? "#252423");
+    }
+    private inkDim(): string {
+        const p: any = this.host.colorPalette;
+        return this.hc().on ? this.hc().fg : (this.curLook?.axis ?? p?.foregroundNeutralSecondary?.value ?? "#605E5C");
+    }
+    private lineColor(): string {
+        const p: any = this.host.colorPalette;
+        return this.hc().on ? this.hc().fg : (this.curLook?.grid ?? p?.foregroundNeutralLight?.value ?? "#E1DFDD");
+    }
+    private themeColor(name: string, idx: number): string {
+        if (this.curLook) return this.curLook.series[idx % this.curLook.series.length];
+        try { return (this.host.colorPalette as any).getColor(name).value; } catch { return ["#118DFF", "#12239E", "#E66C37", "#6B007B"][idx % 4]; }
+    }
+
+    // ── Datos ─────────────────────────────────────────────────────────────────
+
+    private keyOf(id: any): string {
+        const k = id?.getKey?.();
+        if (typeof k === "string") return k;
+        const sel = id?.getSelector?.();
+        return sel ? JSON.stringify(sel) : "#" + (++this.keySeq);
+    }
+
+    private leer(dv: DataView | undefined): void {
+        this.modelo = null; this.problema = ""; this.idsDeFila = []; this.claveDeId.clear(); this.tareaPorClave.clear();
+        this.reglas = []; this.leyenda = []; this.leyendaDeFila = []; this.recurso = []; this.tips = []; this.colores.clear();
         const cat = dv?.categorical;
-        const rows = cat?.categories?.[0]?.values?.length ?? cat?.values?.[0]?.values?.length ?? 0;
-        L.push(`rows=${rows}`);
-        L.push("");
-        L.push("── CATEGORIES ──");
-        for (const c of cat?.categories ?? []) {
-            L.push(`[${Object.keys(c.source.roles ?? {}).join(",")}] "${c.source.displayName}" query=${c.source.queryName} type=${this.typeOf(c.source)} identities=${c.identity?.length ?? 0}`);
-            c.values.slice(0, 5).forEach((v, i) => L.push(`   ${i}: ${this.desc(v)}`));
+        const cats = (cat?.categories || []) as DataViewCategoryColumn[];
+        const vals = (cat?.values || []) as DataViewValueColumn[];
+        const c = (r: string) => cats.find(x => x.source.roles?.[r]);
+        const v = (r: string) => vals.find(x => x.source.roles?.[r]);
+        const taskCol = c("task"), startCol = v("start"), endCol = v("end"), durCol = v("duration");
+        if (!taskCol && !startCol && !endCol) return;               // pantalla de inicio
+        if (!taskCol) { this.problema = "noTask"; return; }
+        if (!startCol && !endCol) { this.problema = "noDates"; return; }
+        // Comprobado: una columna que no es Fecha llega sumada (Sum de números de serie). No se dibuja con eso.
+        for (const col of [startCol, endCol]) if (col && !col.source.type?.dateTime) { this.problema = "notDate"; return; }
+
+        const groupCols = cats.filter(x => x.source.roles?.["group"]).slice(0, 3);
+        const idCol = c("taskId"), legCol = c("legend"), resCol = c("resource"), predCol = c("predecessors");
+        const msCol = c("milestone") || v("milestone"), progCol = v("progress"), statusCol = v("statusDate");
+        const tipCols = vals.filter(x => x.source.roles?.["tooltips"]);
+        const n = taskCol.values.length;
+        this.nombres = {
+            // Start/End por el nombre del pozo: el del campo llega con la agregación ("First Start", "Primera fecha: …").
+            task: taskCol.source.displayName, start: this.t("Role_start", "Start"), end: this.t("Role_end", "End"), progress: progCol?.source.displayName ?? this.t("Role_progress", "% Complete"),
+            duration: this.t("UI_Duration", "Duration"), resource: resCol?.source.displayName ?? "", groups: groupCols.map(g => g.source.displayName),
+        };
+        this.conHoraEnStart = /[hH]/.test(String(startCol?.source.format ?? ""));
+        const resalteCol = [startCol, endCol, progCol, durCol].find(x => x?.highlights);
+        const entrada: Entrada = {
+            filas: n,
+            task: taskCol.values, taskId: idCol?.values, grupos: groupCols.map(g => g.values),
+            start: startCol?.values, end: endCol?.values, duration: durCol?.values, progress: progCol?.values,
+            milestone: msCol?.values, predecessors: predCol?.values,
+            resalte: resalteCol ? resalteCol.highlights : null,
+            orden: this.s.sort,
+        };
+        this.modelo = construir(entrada);
+        // Fecha de corte: Status date (cualquier fila con valor) o hoy.
+        this.hayCorte = false; this.corte = hoy();
+        if (statusCol) for (const x of statusCol.values) { const d = aDia(x); if (d !== null) { this.corte = d; this.hayCorte = true; break; } }
+
+        const fmtCache = new Map<string, (x: unknown) => string>();
+        const fmt = (col: DataViewValueColumn, i: number) => {
+            const raw = col.values[i];
+            if (raw === null || raw === undefined) return "";
+            const f = ((col.objects?.[i] as any)?.general?.formatString as string) || col.source.format || "";
+            if (col.source.type?.dateTime) { const d = aDia(raw); return d === null ? String(raw) : textoFecha(d, this.locale); }
+            if (typeof raw !== "number") return String(raw);
+            let fn = fmtCache.get(f);
+            if (!fn) { const vf = formatterFor(this.host as any, f); fn = (x: unknown) => vf.format(x as number); fmtCache.set(f, fn); }
+            return fn(raw);
+        };
+        for (let i = 0; i < n; i++) {
+            let b = this.host.createSelectionIdBuilder();
+            for (const col of cats) b = b.withCategory(col, i);
+            const id = b.createSelectionId();
+            this.idsDeFila.push(id);
+            this.reglas.push(this.ruleOf(cats, i));
+            const lv = legCol ? legCol.values[i] : null;
+            const ls = lv === null || lv === undefined ? null : String(lv);
+            this.leyendaDeFila.push(ls);
+            if (ls !== null && this.leyenda.indexOf(ls) < 0) this.leyenda.push(ls);
+            const rv = resCol ? resCol.values[i] : null;
+            this.recurso.push(rv === null || rv === undefined ? null : String(rv));
+            this.tips.push(tipCols.map(tc => ({ name: tc.source.displayName, value: fmt(tc, i) })).filter(x => x.value !== ""));
         }
-        // nombres repetidos (Task) dentro del mismo Group
-        const taskCol = cat?.categories?.find(c => c.source.roles?.task);
-        if (taskCol) {
-            const groupCols = (cat?.categories ?? []).filter(c => c.source.roles?.group);
-            const seen = new Map<string, number>();
-            taskCol.values.forEach((v, i) => {
-                const k = groupCols.map(g => String(g.values[i])).join(" › ") + " | " + String(v);
-                seen.set(k, (seen.get(k) ?? 0) + 1);
+        for (const t of this.modelo.tareas) {
+            this.tareaPorClave.set(t.clave, t);
+            this.claveDeId.set(this.keyOf(this.idsDeFila[t.fila]), t.clave);
+        }
+        if (!this.modelo.tareas.length) this.modelo = null;
+    }
+
+    private ruleOf(cols: DataViewCategoryColumn[], i: number): string | null {
+        for (const c of cols) {
+            const col = (c?.objects?.[i] as any)?.bars?.fill?.solid?.color;
+            if (typeof col === "string" && col) return col;
+        }
+        return null;
+    }
+
+    // ── Plegado ───────────────────────────────────────────────────────────────
+
+    /** Estado inicial: el guardado por el autor si es de esta misma opción de inicio; si no, la opción del panel. */
+    private initPlegados(): void {
+        const base = this.s.startCollapsed + "|" + this.s.sort;
+        if (base === this.plegadosBase) return;
+        this.plegadosBase = base;
+        this.plegados.clear();
+        this.desplegadoAMano = false;
+        try {
+            const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
+            if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); return; }
+        } catch { /* estado viejo o roto: se ignora */ }
+        const n = this.s.startCollapsed === "1" ? 0 : this.s.startCollapsed === "2" ? 1 : -1;
+        if (n < 0 || !this.modelo) return;
+        const walk = (g: Grupo) => { if (g.nivel === n) this.plegados.add(g.clave); else g.grupos.forEach(walk); };
+        this.modelo.raiz.grupos.forEach(walk);
+    }
+
+    private aplanar(plegados: Set<string>): Fila[] {
+        const out: Fila[] = [];
+        const walk = (g: Grupo) => {
+            for (const h of g.grupos) {
+                out.push({ tipo: "g", nivel: h.nivel, g: h, key: "g:" + h.clave });
+                if (!plegados.has(h.clave)) walk(h);
+            }
+            for (const t of g.tareas) out.push({ tipo: "t", nivel: g.nivel + 1, t, key: "t:" + t.clave });
+        };
+        if (this.modelo) walk(this.modelo.raiz);
+        return out;
+    }
+
+    private profundidad(): number {
+        let m = -1;
+        const walk = (g: Grupo) => { m = Math.max(m, g.nivel); g.grupos.forEach(walk); };
+        if (this.modelo) this.modelo.raiz.grupos.forEach(walk);
+        return m;
+    }
+
+    private toggle(clave: string): void {
+        if (this.plegados.has(clave)) { this.plegados.delete(clave); this.desplegadoAMano = true; } else this.plegados.add(clave);
+        this.focusKey = "g:" + clave;
+        this.layoutYPintar();
+        // Solo el autor guarda el plegado (en lectura dura la sesión: comprobado). Con retardo, como Org Chart.
+        if (!this.isEditing()) return;
+        if (this.persistTimer !== null) window.clearTimeout(this.persistTimer);
+        this.persistTimer = window.setTimeout(() => {
+            this.persistTimer = null;
+            const v = JSON.stringify({ b: this.s.startCollapsed, k: Array.from(this.plegados) });
+            this.host.persistProperties({ merge: [{ objectName: "state", selector: null as any, properties: { collapsed: v } }] });
+        }, 700);
+    }
+
+    // ── Dibujo ────────────────────────────────────────────────────────────────
+
+    private draw(): void {
+        if (this.destroyed || !this.lastOptions) return;
+        const vp = this.lastOptions.viewport;
+        const hc = this.hc();
+        this.curLook = this.modelo && !hc.on && this.proActive && PRO_STYLES.indexOf(this.s.template) >= 0 ? STYLE_TOKENS[this.s.template] : null;
+        const look = this.curLook;
+        const s = this.effective();
+        this.root.style.background = hc.on ? hc.bg : (look ? (look.grad ?? look.bg) : (s.background || "transparent"));
+        this.root.style.fontFamily = fontStack(look?.font ?? "");
+        this.stampEl.textContent = TEST_STAMP;
+        this.stampEl.style.display = TEST_STAMP ? "" : "none";
+        this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
+        const vacio = () => {
+            this.headSvg.style.display = "none"; this.body.style.display = "none"; this.footEl.style.display = "none";
+            this.legendEl.style.display = "none"; this.guideLine.style.display = "none";
+            renderProWatermark(this.watermarkEl, null);
+        };
+        if (!this.modelo) {
+            vacio();
+            if (this.problema) this.mensaje(this.problema, vp.width, vp.height);
+            else { this.msgEl.style.display = "none"; this.landing(vp.width, vp.height); }
+            return;
+        }
+        this.landingEl.style.display = "none";
+        this.msgEl.style.display = "none";
+        this.headSvg.style.display = ""; this.body.style.display = "";
+        this.initPlegados();
+        this.layoutYPintar();
+        this.renderWatermark(vp.width, vp.height);
+        this.notifyProFeatureBlocked();
+    }
+
+    /** Calcula filas, anchos y escala, y pinta. Lo usan update() y el plegado (sin pasar por update). */
+    private layoutYPintar(): void {
+        if (!this.modelo || !this.lastOptions) return;
+        const vp = this.lastOptions.viewport;
+        const W = Math.max(0, vp.width), H = Math.max(0, vp.height);
+        const s = this.effective();
+        this.px = tamanos(s, escalaTexto(W, H));
+        const px = this.px;
+        const hc = this.hc();
+
+        // Leyenda
+        const conLeyenda = s.legend && this.leyenda.length > 0;
+        this.renderLegend(conLeyenda, s);
+        const legH = conLeyenda ? Math.ceil(px.leg * 2) : 0;
+        // Cabecera de tiempo y pie
+        const bandaH = Math.ceil(px.tl * 1.9);
+        const footH = s.footer ? Math.ceil(px.foot * 2.2) : 0;
+        const headH = bandaH * 2;
+        this.bodyH = Math.max(0, H - legH - headH - footH);
+
+        // Alto de fila y plegado para caber
+        const base = Math.max(px.grid, px.bar);
+        const fDens = s.density === "compact" ? 1.7 : s.density === "relaxed" ? 2.8 : 2.2;
+        const minRow = Math.max(base * 1.45, 10);
+        let rowH = Math.round(base * fDens);
+        let plegados = this.plegados;
+        let filas = this.aplanar(plegados);
+        this.plegadoParaCaber = 0;
+        if (s.fitToFrame && !this.desplegadoAMano && this.bodyH > 0) {
+            if (filas.length * rowH > this.bodyH) rowH = Math.max(minRow, Math.floor(this.bodyH / Math.max(1, filas.length)));
+            if (filas.length * rowH > this.bodyH) {
+                // Plegar grupo a grupo, del nivel más profundo hacia fuera, solo hasta que quepa: primero los terminados,
+                // después los más lejos de la fecha de corte (lo que se está jugando ahora queda abierto). Se dice en el pie.
+                plegados = new Set(this.plegados);
+                const cabe = () => filas.length * minRow <= this.bodyH;
+                const lejania = (g: Grupo) => g.fin !== null && g.fin < this.corte ? this.corte - g.fin : g.inicio !== null && g.inicio > this.corte ? g.inicio - this.corte : 0;
+                for (let n = this.profundidad(); n >= 0 && !cabe(); n--) {
+                    const cands: Grupo[] = [];
+                    const walk = (g: Grupo) => { if (g.nivel === n && !plegados.has(g.clave)) cands.push(g); g.grupos.forEach(walk); };
+                    this.modelo.raiz.grupos.forEach(walk);
+                    cands.sort((a, b) => ((b.progreso ?? 0) >= 0.9999 ? 1 : 0) - ((a.progreso ?? 0) >= 0.9999 ? 1 : 0) || lejania(b) - lejania(a));
+                    for (const g of cands) {
+                        if (cabe()) break;
+                        plegados.add(g.clave);
+                        filas = this.aplanar(plegados);
+                        this.plegadoParaCaber++;
+                    }
+                }
+                rowH = Math.max(minRow, Math.min(Math.round(base * fDens), Math.floor(this.bodyH / Math.max(1, filas.length))));
+            }
+        }
+        this.rowH = rowH;
+        this.filas = filas;
+
+        // Rejilla izquierda
+        this.columnas = this.calcularColumnas(W, s);
+        this.gridW = this.columnas.reduce((a, c) => a + c.ancho, 0);
+        this.chartW = Math.max(40, W - this.gridW);
+
+        // Escala de tiempo
+        const r = this.modelo.rango!;
+        let ini = r ? r.inicio : this.corte, fin = r ? r.fin : this.corte;
+        if (this.hayCorte && this.corte >= ini - 30 && this.corte <= fin + 30) { ini = Math.min(ini, this.corte); fin = Math.max(fin, this.corte); }
+        this.escala = construirEscala(ini, fin, this.chartW, {
+            unidad: s.unit as Unidad | "auto", semanaDomingo: s.weekStart === "us", mesFiscal: s.fiscalMonth, locale: this.locale,
+        }, px.tl / (9 * 4 / 3));
+
+        // Posiciones
+        this.legendEl.style.top = s.legendPos === "bottom" ? "" : "0";
+        this.legendEl.style.bottom = s.legendPos === "bottom" ? footH + "px" : "";
+        const top = s.legendPos === "bottom" ? 0 : legH;
+        this.headSvg.style.top = top + "px";
+        this.headSvg.setAttribute("width", String(W));
+        this.headSvg.setAttribute("height", String(headH));
+        this.body.style.top = (top + headH) + "px";
+        this.body.style.height = this.bodyH + "px";
+        this.bodySvg.setAttribute("width", String(W));
+        this.bodySvg.setAttribute("height", String(Math.max(this.bodyH, this.filas.length * rowH)));
+        this.root.style.setProperty("--tcg-focus", hc.on ? hc.sel : (s.focusColor || "#1F4E80"));
+        this.root.style.setProperty("--tcg-focus-w", s.focusWidth + "px");
+
+        this.pintarCabecera(W, bandaH, s);
+        this.dibujadas = "";
+        this.pintarFilas(true);
+        this.pintarPie(W, footH, s);
+    }
+
+    private medir(txt: string, size: number, font: string, bold = false): number {
+        if (!this.measureCtx) this.measureCtx = document.createElement("canvas").getContext("2d");
+        const ctx = this.measureCtx;
+        if (!ctx) return txt.length * size * 0.55;
+        ctx.font = `${bold ? "600 " : ""}${size}px ${fontStack(font)}`;
+        return ctx.measureText(txt).width;
+    }
+
+    private calcularColumnas(W: number, s: Settings): Columna[] {
+        const px = this.px;
+        if (!s.gridShow || W < 320) return [];
+        const pad = Math.round(px.grid * 0.8);
+        const fecha = (d: Dia | null) => d === null ? "—" : textoFecha(d, this.locale, "short");
+        const fechaDe = (f: Fila, cual: "inicio" | "fin") => fecha(f.tipo === "g" ? f.g![cual] : f.t![cual]);
+        const pctDe = (f: Fila) => {
+            const p = f.tipo === "g" ? f.g!.progreso : f.t!.progreso;
+            return p === null ? "" : Math.round(Math.max(0, Math.min(1, p)) * 100) + "%";
+        };
+        const durDe = (f: Fila) => {
+            const a = f.tipo === "g" ? f.g!.inicio : f.t!.inicio, b = f.tipo === "g" ? f.g!.fin : f.t!.fin;
+            return a !== null && b !== null && b >= a ? String(duracion(a, b)) : "";
+        };
+        const muestra = fecha(this.modelo!.rango?.fin ?? this.corte);
+        const anchoTxt = (txt: string, bold = false) => this.medir(txt, px.grid, s.gridFont, bold) + pad * 2;
+        const cols: Columna[] = [];
+        // Nombre: el más largo (con sangría), con tope.
+        let maxNombre = this.medir(this.nombres.task, px.grid, s.gridFont, s.gridHeaderBold);
+        const sangria = px.grid * 1.1;
+        const walk = (g: Grupo) => {
+            for (const h of g.grupos) { maxNombre = Math.max(maxNombre, this.medir(h.nombre, px.grid, s.gridFont, s.groupBold) + (h.nivel + 1) * sangria); walk(h); }
+            for (const t of g.tareas) maxNombre = Math.max(maxNombre, this.medir(t.nombre, px.grid, s.gridFont) + (g.nivel + 1) * sangria);
+        };
+        walk(this.modelo!.raiz);
+        const nombreW = Math.ceil(maxNombre + pad * 2 + sangria);
+        cols.push({ id: "name", titulo: this.nombres.task, ancho: nombreW, alinear: "start", valor: f => f.tipo === "g" ? f.g!.nombre : f.t!.nombre });
+        const extra: Columna[] = [];
+        if (s.showStart) extra.push({ id: "start", titulo: this.nombres.start, ancho: Math.ceil(Math.max(anchoTxt(muestra), anchoTxt(this.nombres.start, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "inicio") });
+        if (s.showEnd) extra.push({ id: "end", titulo: this.nombres.end, ancho: Math.ceil(Math.max(anchoTxt(muestra), anchoTxt(this.nombres.end, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "fin") });
+        if (s.showProgress && this.modelo!.escalaProgreso) extra.push({ id: "progress", titulo: "%", ancho: Math.ceil(anchoTxt("100%")), alinear: "end", valor: pctDe });
+        if (s.showDuration) extra.push({ id: "duration", titulo: this.t("UI_DurShort", "Days"), ancho: Math.ceil(Math.max(anchoTxt("9999"), anchoTxt(this.t("UI_DurShort", "Days"), s.gridHeaderBold))), alinear: "end", valor: durDe });
+        const tope = s.gridWidth > 0 ? W * s.gridWidth / 100 : W * 0.4;
+        // Nombre con tope del 60 % de la rejilla; después se quitan columnas en orden Duration → End → Start → %.
+        cols[0].ancho = Math.min(cols[0].ancho, Math.max(tope * 0.6, px.grid * 8));
+        const orden = ["duration", "end", "start", "progress"];
+        let todas = cols.concat(extra);
+        while (todas.reduce((a, c) => a + c.ancho, 0) > tope && todas.length > 1) {
+            const quitar = orden.find(id => todas.some(c => c.id === id));
+            if (!quitar) break;
+            todas = todas.filter(c => c.id !== quitar);
+        }
+        const total = todas.reduce((a, c) => a + c.ancho, 0);
+        if (total > tope) todas[0].ancho = Math.max(px.grid * 5, todas[0].ancho - (total - tope));
+        if (s.gridWidth > 0) {
+            const sobra = tope - todas.reduce((a, c) => a + c.ancho, 0);
+            if (sobra > 0) todas[0].ancho += sobra;
+        }
+        return todas;
+    }
+
+    private fit(txt: string, size: number, font: string, maxW: number, bold = false): string {
+        if (maxW <= 0) return "";
+        if (this.medir(txt, size, font, bold) <= maxW) return txt;
+        let lo = 0, hi = txt.length;
+        while (lo < hi) {
+            const m = Math.ceil((lo + hi) / 2);
+            if (this.medir(txt.slice(0, m) + "…", size, font, bold) <= maxW) lo = m; else hi = m - 1;
+        }
+        return lo >= 2 ? txt.slice(0, lo) + "…" : "";
+    }
+
+    private pintarCabecera(W: number, bandaH: number, s: Settings): void {
+        const svg = this.headSvg;
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        const e = this.escala!;
+        const px = this.px;
+        const ink = s.tlColor || this.inkDim();
+        const line = this.lineColor();
+        const font = fontStack(s.tlFont || this.curLook?.font || "");
+        const g = el("g", { transform: `translate(${this.gridW},0)` }, svg);
+        this.subSelectable(g, "timeline", this.t("Obj_timeline", "Time scale"), powerbi.visuals.SubSelectionStylesType.Text);
+        el("rect", { x: 0, y: 0, width: this.chartW, height: bandaH * 2, fill: "transparent" }, g);
+        const banda = (celdas: typeof e.arriba, y: number, bold: boolean) => {
+            for (const c of celdas) {
+                const x0 = e.x(c.inicio), x1 = e.x(c.fin), w = x1 - x0;
+                el("line", { x1: x1, x2: x1, y1: y, y2: y + bandaH, stroke: line, "stroke-width": 1 }, g);
+                const txt = this.medir(c.texto, px.tl, s.tlFont, bold) + 6 <= w ? c.texto : this.medir(c.textoCorto, px.tl, s.tlFont, bold) + 4 <= w ? c.textoCorto : "";
+                if (!txt) continue;
+                const visible = Math.max(0, x0) + 4;
+                const t = el("text", { x: Math.min(visible, x1 - this.medir(txt, px.tl, s.tlFont, bold) - 3), y: y + bandaH * 0.66, fill: ink, "font-size": px.tl, "font-family": font, "font-weight": bold ? 600 : 400 }, g);
+                t.textContent = txt;
+            }
+        };
+        const conArriba = e.arriba.length > 0;
+        if (conArriba) banda(e.arriba, 0, true);
+        banda(e.abajo, conArriba ? bandaH : bandaH / 2, s.tlBold);
+        el("line", { x1: 0, x2: this.chartW, y1: bandaH * 2 - 0.5, y2: bandaH * 2 - 0.5, stroke: line }, g);
+        if (conArriba) el("line", { x1: 0, x2: this.chartW, y1: bandaH - 0.5, y2: bandaH - 0.5, stroke: line, "stroke-opacity": 0.6 }, g);
+
+        // Cabecera de la rejilla
+        if (this.columnas.length) {
+            const gg = el("g", {}, svg);
+            this.subSelectable(gg, "grid", this.t("Obj_grid", "Grid"), powerbi.visuals.SubSelectionStylesType.Text);
+            const gfont = fontStack(s.gridFont || this.curLook?.font || "");
+            let x = 0;
+            const pad = Math.round(px.grid * 0.8);
+            for (const c of this.columnas) {
+                const w = c.ancho;
+                const txt = this.fit(c.titulo, px.grid, s.gridFont, w - pad * 2, s.gridHeaderBold);
+                const t = el("text", { x: c.alinear === "end" ? x + w - pad : x + pad, y: bandaH * 2 - bandaH * 0.35, "text-anchor": c.alinear === "end" ? "end" : "start",
+                    fill: s.gridColor || this.inkMain(), "font-size": px.grid, "font-family": gfont, "font-weight": s.gridHeaderBold ? 600 : 400 }, gg);
+                t.textContent = txt;
+                x += w;
+            }
+            el("line", { x1: 0, x2: this.gridW, y1: bandaH * 2 - 0.5, y2: bandaH * 2 - 0.5, stroke: line }, gg);
+            el("line", { x1: this.gridW - 0.5, x2: this.gridW - 0.5, y1: 0, y2: bandaH * 2, stroke: line }, gg);
+        }
+    }
+
+    /** Pinta las filas visibles (más un margen). Se llama al plegar, al hacer scroll y en cada update. */
+    private pintarFilas(forzar: boolean): void {
+        if (!this.modelo || !this.escala) return;
+        const rowH = this.rowH;
+        const top = this.body.scrollTop;
+        const margen = 15;
+        const i0 = Math.max(0, Math.floor(top / rowH) - margen);
+        const i1 = Math.min(this.filas.length, Math.ceil((top + this.bodyH) / rowH) + margen);
+        const firma = i0 + ":" + i1;
+        if (!forzar && firma === this.dibujadas) return;
+        this.dibujadas = firma;
+        const svg = this.bodySvg;
+        while (svg.firstChild) svg.removeChild(svg.firstChild);
+        const s = this.effective();
+        const px = this.px;
+        const e = this.escala;
+        const hc = this.hc();
+        const line = this.lineColor();
+        const altoTotal = Math.max(this.bodyH, this.filas.length * rowH);
+        const yIni = i0 * rowH, yFin = i1 * rowH;
+
+        // Fondo del gráfico: fines de semana, rejilla vertical, hoy
+        const chart = el("g", { transform: `translate(${this.gridW},0)` }, svg);
+        if (s.weekends && !hc.on) {
+            const fs = finesDeSemana(e);
+            for (const d of fs) el("rect", { x: e.x(d), y: yIni, width: Math.max(0.5, e.pxDia), height: yFin - yIni, fill: line, "fill-opacity": 0.35 }, chart);
+        }
+        if (s.gridlines) {
+            for (const c of e.abajo) el("line", { x1: e.x(c.fin), x2: e.x(c.fin), y1: yIni, y2: Math.max(yFin, altoTotal), stroke: line, "stroke-opacity": 0.7 }, chart);
+        }
+        if (this.columnas.length) el("line", { x1: this.gridW - 0.5, x2: this.gridW - 0.5, y1: 0, y2: altoTotal, stroke: line }, svg);
+
+        const deps = this.proActive && this.modelo.enlaces.length > 0 && s.depShow;
+        const posY = new Map<string, number>();
+        if (deps) this.filas.forEach((f, i) => { if (f.tipo === "t") posY.set(f.t!.clave, i * rowH + rowH / 2); });
+
+        const late = new Set<string>(s.markLate ? vencidas(this.modelo, this.corte).map(t => t.clave) : []);
+        for (let i = i0; i < i1; i++) this.pintarFila(svg, chart, this.filas[i], i, s, late);
+
+        if (deps) this.pintarEnlaces(chart, posY, yIni, yFin, s);
+
+        // Hoy / fecha de corte (encima de las barras, fina)
+        if (s.showToday && this.corte >= e.desde && this.corte < e.hasta) {
+            const x = e.x(this.corte) + e.pxDia / 2;
+            el("line", { x1: x, x2: x, y1: 0, y2: altoTotal, stroke: hc.on ? hc.fg : s.todayColor, "stroke-width": 1.5, "stroke-dasharray": this.hayCorte ? "" : "4 3", "pointer-events": "none" }, chart);
+        }
+        this.paintSelection();
+    }
+
+    private colorBarra(t: Tarea, s: Settings): string {
+        if (this.hc().on) return this.hc().fg;
+        const lg = this.leyendaDeFila[t.fila];
+        if (lg !== null && lg !== undefined) {
+            let c = this.colores.get(lg);
+            if (!c) {
+                const i = this.leyenda.indexOf(lg);
+                c = this.curLook ? this.curLook.series[i % this.curLook.series.length] : (this.host.colorPalette as any).getColor(lg).value;
+                this.colores.set(lg, c);
+            }
+            return c;
+        }
+        return this.reglas[t.fila] || s.barFill || this.themeColor("gantt-bar", 0);
+    }
+
+    private pintarFila(svg: SVGSVGElement, chart: SVGGElement, f: Fila, i: number, s: Settings, late: Set<string>): void {
+        const px = this.px, rowH = this.rowH, e = this.escala!, hc = this.hc();
+        const y = i * rowH;
+        const ink = s.gridColor || this.inkMain();
+        const line = this.lineColor();
+        const gfont = fontStack(s.gridFont || this.curLook?.font || "");
+        const row = el("g", { "data-k": f.key, role: "treeitem", tabindex: -1, "aria-level": f.nivel + 1 }, svg);
+        el("rect", { x: 0, y, width: this.gridW + this.chartW, height: rowH, fill: "transparent", class: "tcg-hit" }, row);
+        if (s.rowLines) el("line", { x1: 0, x2: this.gridW + this.chartW, y1: y + rowH - 0.5, y2: y + rowH - 0.5, stroke: line, "stroke-opacity": 0.5 }, row);
+        const esG = f.tipo === "g";
+        const g = f.g, t = f.t;
+        const nombre = esG ? g!.nombre : t!.nombre;
+        if (esG) row.setAttribute("aria-expanded", String(!this.plegados.has(g!.clave) && !this.filas[i + 1]?.key.startsWith("g:" + g!.clave) ? !this.plegados.has(g!.clave) : true));
+
+        // Rejilla
+        if (this.columnas.length) {
+            const pad = Math.round(px.grid * 0.8);
+            const sangria = px.grid * 1.1;
+            let x = 0;
+            for (const c of this.columnas) {
+                const w = c.ancho;
+                if (c.id === "name") {
+                    const ind = f.nivel * sangria;
+                    let tx = x + pad + ind;
+                    if (esG) {
+                        const abierto = !this.plegados.has(g!.clave) && !this.plegadoEnVista(g!.clave);
+                        const ch = el("path", { d: this.chevron(tx + sangria * 0.35, y + rowH / 2, px.grid * 0.32, abierto), fill: "none", stroke: ink, "stroke-width": 1.4, class: "tcg-chev", "data-chev": g!.clave }, row);
+                        ch.addEventListener("click", (ev) => { ev.stopPropagation(); if (!this.formatMode) this.toggle(g!.clave); });
+                        el("rect", { x: tx - 2, y, width: sangria + 2, height: rowH, fill: "transparent", class: "tcg-chev-hit", "data-chev": g!.clave }, row)
+                            .addEventListener("click", (ev) => { ev.stopPropagation(); if (!this.formatMode) this.toggle(g!.clave); });
+                    }
+                    tx += sangria;
+                    let txt = c.valor(f);
+                    if (esG && s.groupCount && (this.plegados.has(g!.clave) || this.plegadoEnVista(g!.clave))) txt += ` (${g!.nTareas})`;
+                    const avisos = t && t.avisos.length ? " ⚠" : "";
+                    const te = el("text", { x: tx, y: y + rowH / 2, "dominant-baseline": "central", fill: ink, "font-size": px.grid, "font-family": gfont, "font-weight": esG && s.groupBold ? 600 : 400 }, row);
+                    te.textContent = this.fit(txt, px.grid, s.gridFont, x + w - tx - pad, esG && s.groupBold) + avisos;
+                } else {
+                    const txt = this.fit(c.valor(f), px.grid, s.gridFont, w - pad * 2);
+                    const te = el("text", { x: x + w - pad, y: y + rowH / 2, "dominant-baseline": "central", "text-anchor": "end", fill: s.gridColor || this.inkDim(), "font-size": px.grid, "font-family": gfont }, row);
+                    te.textContent = txt;
+                }
+                x += w;
+            }
+        }
+
+        // Barra
+        const gc = el("g", { transform: `translate(${this.gridW},0)` }, row);
+        const ini = esG ? g!.inicio : t!.inicio, fin = esG ? g!.fin : t!.fin;
+        if (ini === null && fin === null) return;
+        const a = ini ?? fin!, b = fin ?? ini!;
+        const x0 = e.x(Math.min(a, b)), x1 = e.x(Math.max(a, b) + 1);
+        const barH = Math.max(4, rowH * s.barHeight / 100);
+        const cy = y + rowH / 2;
+        const bfont = fontStack(s.barFont || this.curLook?.font || "");
+        let finX = x1;
+        if (esG) {
+            if (g!.soloHitos) return;
+            const color = hc.on ? hc.fg : (s.groupFill || this.inkDim());
+            const h = Math.max(3, Math.min(barH * 0.35, rowH * 0.22));
+            const yb = cy - h / 2;
+            el("rect", { x: x0, y: yb, width: Math.max(1, x1 - x0), height: h, fill: color, "fill-opacity": 0.25, stroke: color, "stroke-width": 1, class: "tcg-bar" }, gc);
+            if (g!.progreso !== null) el("rect", { x: x0, y: yb, width: Math.max(0, (x1 - x0) * Math.min(1, g!.progreso)), height: h, fill: color, class: "tcg-bar" }, gc);
+            el("path", { d: `M${x0},${yb} v${h + 3} M${x1},${yb} v${h + 3}`, stroke: color, "stroke-width": 2, fill: "none" }, gc);
+        } else if (t!.hito) {
+            const color = hc.on ? hc.fg : (s.msFill || this.themeColor("gantt-milestone", 2));
+            const cx = (x0 + x1) / 2, r = Math.max(4, barH * 0.55);
+            const d = s.msShape === "circle" ? "" : s.msShape === "flag"
+                ? `M${cx},${cy + r} V${cy - r} L${cx + r * 1.2},${cy - r * 0.55} L${cx},${cy - r * 0.1}`
+                : `M${cx},${cy - r} L${cx + r},${cy} L${cx},${cy + r} L${cx - r},${cy} Z`;
+            if (s.msShape === "circle") el("circle", { cx, cy, r: r * 0.8, fill: color, class: "tcg-bar" }, gc);
+            else el("path", { d, fill: s.msShape === "flag" ? "none" : color, stroke: color, "stroke-width": s.msShape === "flag" ? 1.6 : 0, class: "tcg-bar" }, gc);
+            finX = cx + r;
+            if (s.msLabel) this.etiqueta(gc, t!, cx - r, finX, cy, s, color, bfont, true);
+            return;
+        } else {
+            const color = this.colorBarra(t!, s);
+            const invertida = t!.avisos.includes("finAntesInicio");
+            const yb = cy - barH / 2;
+            const w = Math.max(1, x1 - x0);
+            const p = t!.progreso;
+            el("rect", { x: x0, y: yb, width: w, height: barH, rx: Math.min(2, barH / 4), fill: hc.on ? hc.bg : color, "fill-opacity": hc.on ? 1 : (p === null ? 1 : 0.3),
+                stroke: invertida ? (hc.on ? hc.fg : s.lateColor) : color, "stroke-width": invertida ? 1.5 : 1, "stroke-dasharray": invertida ? "3 2" : "", class: "tcg-bar" }, gc);
+            if (p !== null && p > 0) el("rect", { x: x0, y: yb, width: w * Math.min(1, Math.max(0, p)), height: barH, rx: Math.min(2, barH / 4), fill: color, class: "tcg-bar" }, gc);
+            if (late.has(t!.clave)) {
+                const ly = el("text", { x: x1 + 3, y: cy, "dominant-baseline": "central", fill: hc.on ? hc.fg : s.lateColor, "font-size": px.bar, "font-weight": 700, "font-family": bfont, class: "tcg-lbl" }, gc);
+                ly.textContent = "!";
+                finX = x1 + 3 + this.medir("!", px.bar, s.barFont, true) + 2;
+            }
+            this.etiqueta(gc, t!, x0, finX, cy, s, color, bfont, false, x1 - x0);
+        }
+        void nombre;
+    }
+
+    /** ¿El grupo sale plegado ahora por "Fit to frame" (no por el usuario)? */
+    private plegadoEnVista(clave: string): boolean {
+        if (this.plegados.has(clave)) return false;
+        const i = this.filas.findIndex(f => f.key === "g:" + clave);
+        if (i < 0) return false;
+        const sig = this.filas[i + 1];
+        const g = this.filas[i].g!;
+        return !sig || sig.nivel <= g.nivel;
+    }
+
+    private chevron(cx: number, cy: number, r: number, abierto: boolean): string {
+        return abierto ? `M${cx - r},${cy - r / 2} L${cx},${cy + r / 2} L${cx + r},${cy - r / 2}` : `M${cx - r / 2},${cy - r} L${cx + r / 2},${cy} L${cx - r / 2},${cy + r}`;
+    }
+
+    private textoEtiqueta(t: Tarea, s: Settings): string {
+        switch (s.labelContent) {
+            case "progress": return t.progreso === null ? "" : Math.round(Math.max(0, Math.min(1, t.progreso)) * 100) + "%";
+            case "resource": return this.recurso[t.fila] ?? "";
+            case "dates": return t.inicio !== null && t.fin !== null ? `${textoFecha(t.inicio, this.locale, "short")} – ${textoFecha(t.fin, this.locale, "short")}` : "";
+            default: return t.nombre;
+        }
+    }
+
+    /** Etiqueta completa o ninguna (sin "…" a medias): a la derecha si cabe; si no, dentro; si no, se retira. */
+    private etiqueta(g: SVGGElement, t: Tarea, x0: number, xFin: number, cy: number, s: Settings, color: string, font: string, hito: boolean, ancho = 0): void {
+        if (s.labelPos === "off") return;
+        const txt = hito ? t.nombre : this.textoEtiqueta(t, s);
+        if (!txt) return;
+        const px = this.px, hc = this.hc();
+        const w = this.medir(txt, px.bar, s.barFont, s.barBold);
+        const gap = 4;
+        // Con flechas, la etiqueta de la derecha deja sitio al tramo que sale del fin de la barra.
+        const gapDer = this.proActive && s.depShow && this.modelo!.enlaces.length ? 12 : gap;
+        const caeDerecha = xFin + gapDer + w <= this.chartW;
+        const caeDentro = !hito && ancho >= w + gap * 2;
+        let x: number, fill: string;
+        const pos = s.labelPos;
+        // Dentro: tinta sobre el color pleno solo si el tramo hecho cubre el texto; si no, va sobre el tinte claro.
+        const hecho = hito ? 0 : Math.max(0, Math.min(1, t.progreso ?? 1)) * ancho;
+        if ((pos === "auto" || pos === "right") && caeDerecha) { x = xFin + gapDer; fill = s.barLabelColor || this.inkMain(); }
+        else if ((pos === "auto" || pos === "inside") && caeDentro) { x = x0 + gap; fill = s.barLabelColor || (hc.on ? hc.fg : hecho >= w + gap * 2 ? autoInk(color) : this.inkMain()); }
+        else if (pos === "auto" && x0 - gap - w >= 0) { x = x0 - gap - w; fill = s.barLabelColor || this.inkMain(); }
+        else return;
+        const te = el("text", { x, y: cy, "dominant-baseline": "central", fill, "font-size": px.bar, "font-family": font, "font-weight": s.barBold ? 600 : 400, class: "tcg-lbl" }, g);
+        te.textContent = txt;
+        this.subSelectable(te, "bars", this.t("Obj_bars", "Bars"), powerbi.visuals.SubSelectionStylesType.Text);
+    }
+
+    /** Flechas fin→inicio; las que tocan filas fuera de la franja pintada se dibujan igual (el SVG las recorta). */
+    private pintarEnlaces(chart: SVGGElement, posY: Map<string, number>, yIni: number, yFin: number, s: Settings): void {
+        const e = this.escala!, hc = this.hc();
+        const color = hc.on ? hc.fg : (s.depColor || this.inkDim());
+        const roto = hc.on ? hc.fg : s.depBroken;
+        const defs = el("defs", {}, chart);
+        const flecha = (id: string, c: string) => {
+            const m = el("marker", { id, viewBox: "0 0 6 6", refX: 5, refY: 3, markerWidth: 6, markerHeight: 6, orient: "auto" }, defs);
+            el("path", { d: "M0,0 L6,3 L0,6 Z", fill: c }, m);
+        };
+        const uid = "tcg" + this.uidMarcas;
+        flecha(uid + "a", color); flecha(uid + "b", roto);
+        const g = el("g", { class: "tcg-deps", "pointer-events": "none" }, chart);
+        for (const l of this.modelo!.enlaces) {
+            const ya = posY.get(l.desde.clave), yb = posY.get(l.hasta.clave);
+            if (ya === undefined || yb === undefined) continue;              // fila plegada: no se dibuja
+            if (Math.max(ya, yb) < yIni - this.rowH || Math.min(ya, yb) > yFin + this.rowH) continue;
+            if (l.desde.fin === null || l.hasta.inicio === null) continue;
+            const xa = e.x(l.desde.fin + 1), xb = e.x(l.hasta.inicio);
+            const c = l.incumplido ? roto : color;
+            const r = 6;
+            const d = xb - xa >= r * 2
+                ? `M${xa},${ya} H${xa + r} V${yb} H${xb - 1}`
+                : `M${xa},${ya} H${xa + r} V${ya + (yb > ya ? this.rowH / 2 : -this.rowH / 2)} H${xb - r} V${yb} H${xb - 1}`;
+            el("path", { d, fill: "none", stroke: c, "stroke-width": l.incumplido ? 1.6 : 1, "stroke-dasharray": l.incumplido ? "4 2" : "", "marker-end": `url(#${uid}${l.incumplido ? "b" : "a"})` }, g);
+        }
+    }
+
+    private renderLegend(on: boolean, s: Settings): void {
+        const L = this.legendEl;
+        while (L.firstChild) L.removeChild(L.firstChild);
+        L.style.display = on ? "" : "none";
+        if (!on) return;
+        const px = this.px;
+        L.style.fontSize = px.leg + "px";
+        L.style.fontFamily = fontStack(s.legFont || this.curLook?.font || "");
+        L.style.color = s.legColor || this.inkDim();
+        L.style.height = Math.ceil(px.leg * 2) + "px";
+        this.subSelectable(L, "legend", this.t("Obj_legend", "Legend"), powerbi.visuals.SubSelectionStylesType.Text);
+        for (const nombre of this.leyenda) {
+            const it = document.createElement("span");
+            it.className = "tcg-leg-item";
+            const sw = document.createElement("i");
+            const fake = { fila: this.leyendaDeFila.indexOf(nombre) } as Tarea;
+            sw.style.background = this.colorBarra(fake, s);
+            it.appendChild(sw);
+            it.appendChild(document.createTextNode(nombre));
+            L.appendChild(it);
+        }
+    }
+
+    private pintarPie(W: number, footH: number, s: Settings): void {
+        const F = this.footEl;
+        F.style.display = s.footer ? "" : "none";
+        const px = this.px;
+        const desborda = this.filas.length * this.rowH > this.bodyH + 1;
+        // Guía de exportación: solo al editar, con scroll. La exportación es una foto del visual (comprobado).
+        this.guideLine.style.display = s.exportGuide && this.isEditing() && desborda ? "" : "none";
+        if (this.guideLine.style.display === "") {
+            this.guideLine.style.bottom = footH + "px";
+            this.guideLine.textContent = this.t("UI_ExportGuide", "Rows below this line won't appear in PowerPoint or PDF. Turn on Fit to frame.");
+            this.guideLine.style.fontSize = Math.max(px.min, px.foot) + "px";
+        }
+        if (!s.footer) return;
+        const m = this.modelo!;
+        const nLate = vencidas(m, this.corte).length;
+        const partes = [
+            (this.hayCorte ? this.t("UI_Status", "Status") : this.t("UI_Today", "Today")) + " " + textoFecha(this.corte, this.locale),
+            this.t("UI_NTasks", "{0} tasks").replace("{0}", String(m.cuentas.tareas)),
+        ];
+        if (m.cuentas.hitos) partes.push(this.t("UI_NMilestones", "{0} milestones").replace("{0}", String(m.cuentas.hitos)));
+        if (s.markLate && nLate) partes.push(this.t("UI_NLate", "{0} late").replace("{0}", String(nLate)));
+        if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
+        if (m.cuentas.finAntesInicio) partes.push(this.t("UI_NReversed", "{0} end before start").replace("{0}", String(m.cuentas.finAntesInicio)));
+        if (m.cuentas.progresoFueraRango) partes.push(this.t("UI_NBadPct", "{0} % out of range").replace("{0}", String(m.cuentas.progresoFueraRango)));
+        if (m.cuentas.duplicadas) partes.push(this.t("UI_NDup", "{0} repeated names: add Task ID").replace("{0}", String(m.cuentas.duplicadas)));
+        if (m.conHora) partes.push(this.t("UI_Hours", "times ignored (whole days)"));
+        if (this.proActive && m.predecesorasNoEncontradas) partes.push(this.t("UI_NHiddenPred", "{0} predecessors not in view").replace("{0}", String(m.predecesorasNoEncontradas)));
+        if (this.plegadoParaCaber) partes.push(this.plegadoParaCaber === 1 ? this.t("UI_Folded1", "1 group folded to fit")
+            : this.t("UI_Folded", "{0} groups folded to fit").replace("{0}", String(this.plegadoParaCaber)));
+        F.textContent = partes.join(" · ");
+        F.title = partes.join("\n");
+        F.style.height = footH + "px";
+        F.style.lineHeight = footH + "px";
+        F.style.fontSize = px.foot + "px";
+        F.style.fontFamily = fontStack(s.footFont || this.curLook?.font || "");
+        F.style.color = s.footColor || this.inkDim();
+        this.subSelectable(F, "footer", this.t("Obj_footer", "Status footer"), powerbi.visuals.SubSelectionStylesType.Text);
+        void W;
+    }
+
+    private mensaje(p: string, w: number, h: number): void {
+        this.landingEl.style.display = "none";
+        const M = this.msgEl;
+        M.style.display = "flex";
+        M.style.color = this.inkDim();
+        const txt = p === "noTask" ? this.t("UI_NeedTask", "Add Task to draw the plan: one row per task.")
+            : p === "noDates" ? this.t("UI_NeedDates", "Add Start and End (or Duration).")
+            : this.t("UI_NotDate", "Start and End must be Date columns. Change the column type to Date in Power Query or the model; a number would be summed.");
+        M.textContent = txt;
+        M.style.fontSize = Math.max(11, Math.min(14, Math.min(w, h) / 22)) + "px";
+    }
+
+    private landing(w: number, h: number): void {
+        const el2 = this.landingEl;
+        while (el2.firstChild) el2.removeChild(el2.firstChild);
+        el2.style.display = "flex";
+        const size = (w >= 520 && h >= 300) ? "l" : (w >= 300 && h >= 180) ? "m" : "s";
+        el2.className = "tcg-landing tcg-landing-" + size;
+        const hc = this.hc();
+        const mk = (tag: string, cls?: string, text?: string): HTMLElement => {
+            const n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (text !== undefined) n.textContent = text;
+            if (hc.on) n.style.color = hc.fg;
+            return n;
+        };
+        const T = (k: string, d: string) => this.t(k, d);
+        const box = mk("div", "tcg-l-box");
+        el2.appendChild(box);
+        box.appendChild(mk("div", "tcg-l-title", "Gantt Chart by TCViz"));
+        if (size !== "s") box.appendChild(mk("div", "tcg-l-tag", T("Landing_Tagline", "Is the plan on track — and does it fit on the slide?")));
+        const steps = mk("ol", "tcg-l-steps");
+        const step = (well: string, txt: string) => { const li = mk("li"); li.appendChild(mk("strong", undefined, well)); li.appendChild(document.createTextNode(" · " + txt)); steps.appendChild(li); };
+        step(T("Role_task", "Task") + " + " + T("Role_taskId", "Task ID"), T("Landing_Step1", "one row per task; the ID keeps tasks with the same name apart"));
+        step(T("Role_start", "Start") + " + " + T("Role_end", "End"), T("Landing_Step2", "Date columns; End is inclusive"));
+        if (size !== "s") step(T("Role_group", "Group"), T("Landing_Step3", "optional: project, phase… as collapsible summary rows"));
+        box.appendChild(steps);
+        const a = mk("a", "tcg-l-a", T("Landing_Guide", "Guide")) as HTMLAnchorElement;
+        a.href = URL_GUIDE; a.tabIndex = 0;
+        const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); this.host.launchUrl(URL_GUIDE); };
+        a.addEventListener("click", open);
+        a.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") open(e); });
+        box.appendChild(a);
+        if (size === "l" && !this.isPro) {
+            const pro = mk("div", "tcg-l-pro");
+            pro.appendChild(mk("span", "tcg-l-chip", "Pro"));
+            pro.appendChild(mk("span", undefined, T("Landing_Pro", "Dependencies with broken-link check, plan vs actual, extra grid columns and style templates.")));
+            box.appendChild(pro);
+        }
+        void URL_PRODUCT;
+    }
+
+    private renderWatermark(W: number, H: number): void {
+        const wanted = this.isPreview() ? this.attemptedPro() : [];
+        const hc = this.hc();
+        renderProWatermark(this.watermarkEl, wanted.length ? {
+            width: W, height: H, title: this.t("UI_ProPreview", "Pro preview"), features: wanted.map(x => x.label),
+            highContrast: hc.on ? { foreground: hc.fg, background: hc.bg } : null,
+        } : null);
+    }
+
+    // ── Interacción ───────────────────────────────────────────────────────────
+
+    /** Identidades de una fila: la tarea, o todas las tareas del grupo (con tope). */
+    private idsDe(f: Fila): ISelectionId[] {
+        if (f.tipo === "t") return [this.idsDeFila[f.t!.fila]];
+        const out: ISelectionId[] = [];
+        const walk = (g: Grupo) => { for (const t of g.tareas) { if (out.length >= MAX_IDS) return; out.push(this.idsDeFila[t.fila]); } g.grupos.forEach(walk); };
+        walk(f.g!);
+        return out;
+    }
+
+    private tareasSeleccionadas(): Set<string> {
+        const own = this.selectionManager.getSelectionIds() as ISelectionId[];
+        const sel = own.length ? own : this.restoredIds;
+        const out = new Set<string>();
+        for (const id of sel) {
+            const k = this.claveDeId.get(this.keyOf(id));
+            if (k) { out.add(k); continue; }
+            const igual = (x: any) => !!(x?.equals?.(id) || (id as any)?.equals?.(x) || (id as any)?.includes?.(x, true) || x?.includes?.(id, true));
+            this.modelo?.tareas.forEach(t => { if (igual(this.idsDeFila[t.fila])) out.add(t.clave); });
+        }
+        return out;
+    }
+
+    private seleccionar(f: Fila, multi: boolean): void {
+        if (!this.canInteract) return;
+        const ids = this.idsDe(f);
+        if (!ids.length) return;
+        this.restoredIds = [];
+        const actual = this.tareasSeleccionadas();
+        const claves = f.tipo === "t" ? [f.t!.clave] : ids.map(id => this.claveDeId.get(this.keyOf(id))).filter(Boolean) as string[];
+        const mismo = !multi && actual.size === claves.length && claves.every(k => actual.has(k));
+        if (mismo) { this.selectionManager.clear().then(() => this.paintSelection()); return; }
+        if (multi) {
+            const todos = claves.every(k => actual.has(k));
+            const sig = new Set(actual);
+            claves.forEach(k => todos ? sig.delete(k) : sig.add(k));
+            const lista: ISelectionId[] = [];
+            sig.forEach(k => { const t = this.tareaPorClave.get(k); if (t) lista.push(this.idsDeFila[t.fila]); });
+            (lista.length ? this.selectionManager.select(lista, false) : this.selectionManager.clear()).then(() => this.paintSelection());
+            return;
+        }
+        this.selectionManager.select(ids, false).then(() => this.paintSelection());
+    }
+
+    private paintSelection(): void {
+        if (!this.modelo) return;
+        const sel = this.tareasSeleccionadas();
+        const haySel = sel.size > 0;
+        const hayHl = this.modelo.hayResalte;
+        this.bodySvg.querySelectorAll<SVGGElement>("g[data-k]").forEach(g => {
+            const k = g.getAttribute("data-k") || "";
+            const f = this.filas.find(x => x.key === k);
+            if (!f) return;
+            let on = true, contorno = false;
+            if (f.tipo === "t") {
+                if (haySel) on = sel.has(f.t!.clave);
+                if (hayHl && !f.t!.resaltada) on = false;
+            } else {
+                const n = this.contarSel(f.g!, sel);
+                if (haySel) on = n > 0;
+                if (hayHl) { on = on && f.g!.resaltados > 0; contorno = f.g!.resaltados > 0; }
+            }
+            g.querySelectorAll(".tcg-bar,.tcg-lbl").forEach(b => b.setAttribute("opacity", on ? "1" : "0.3"));
+            g.classList.toggle("tcg-hl", contorno);
+            g.setAttribute("aria-selected", haySel && on ? "true" : "false");
+        });
+        this.bindRows();
+    }
+
+    private contarSel(g: Grupo, sel: Set<string>): number {
+        let n = 0;
+        for (const t of g.tareas) if (sel.has(t.clave)) n++;
+        for (const h of g.grupos) n += this.contarSel(h, sel);
+        return n;
+    }
+
+    /** Eventos de las filas pintadas; una sola parada de Tab (la fila con foco o la primera). */
+    private bindRows(): void {
+        const rows = Array.from(this.bodySvg.querySelectorAll<SVGGElement>("g[data-k]"));
+        for (const g of rows) {
+            if ((g as any)._tcg) continue;
+            (g as any)._tcg = true;
+            const key = g.getAttribute("data-k") || "";
+            const fila = () => this.filas.find(x => x.key === key);
+            g.addEventListener("click", (e) => {
+                if (this.formatMode) return;
+                e.stopPropagation();
+                this.keyboardNav = false;
+                this.focusKey = key;
+                const f = fila(); if (f) this.seleccionar(f, e.ctrlKey || e.metaKey);
             });
-            const rep = [...seen.entries()].filter(e => e[1] > 1);
-            L.push(`   duplicate Task (same groups): ${rep.length}${rep.length ? " e.g. " + rep.slice(0, 3).map(e => `${e[0]} ×${e[1]}`).join("; ") : ""}`);
+            g.addEventListener("contextmenu", (e) => {
+                e.preventDefault(); e.stopPropagation();
+                if (!this.canInteract) return;
+                const f = fila();
+                const ids = f ? this.idsDe(f) : [];
+                this.selectionManager.showContextMenu(ids.length === 1 ? ids[0] : ({} as ISelectionId), { x: e.clientX, y: e.clientY });
+            });
+            g.addEventListener("mousemove", (e) => { const f = fila(); if (f) this.tooltip(f, e.clientX, e.clientY); });
+            g.addEventListener("mouseleave", () => this.host.tooltipService.hide({ immediately: false, isTouchEvent: false }));
+            g.addEventListener("keydown", (e: KeyboardEvent) => this.teclado(e, key));
+            g.addEventListener("focus", () => { const r = g.getBoundingClientRect(); const f = fila(); if (f) this.tooltip(f, r.left + Math.min(r.width / 2, 200), r.top); });
+            g.addEventListener("blur", () => this.host.tooltipService.hide({ immediately: true, isTouchEvent: false }));
         }
-        L.push("");
-        L.push("── VALUES ──");
-        for (const v of cat?.values ?? []) {
-            L.push(`[${Object.keys(v.source.roles ?? {}).join(",")}] "${v.source.displayName}" query=${v.source.queryName} type=${this.typeOf(v.source)} format=${v.source.format ?? ""} highlights=${v.highlights ? "YES" : "no"}`);
-            v.values.slice(0, 5).forEach((x, i) => L.push(`   ${i}: ${this.desc(x)}${v.highlights ? "   hl=" + this.desc(v.highlights[i]) : ""}`));
+        const actual = rows.find(r => r.getAttribute("data-k") === this.focusKey) || rows.find(r => r.getAttribute("tabindex") === "0") || rows[0];
+        rows.forEach(r => r.setAttribute("tabindex", r === actual ? "0" : "-1"));
+        if (this.keyboardNav && actual) actual.focus();
+    }
+
+    private teclado(e: KeyboardEvent, key: string): void {
+        this.keyboardNav = true;
+        const i = this.filas.findIndex(f => f.key === key);
+        if (i < 0) return;
+        const f = this.filas[i];
+        const ir = (j: number) => {
+            const k = Math.max(0, Math.min(this.filas.length - 1, j));
+            this.focusKey = this.filas[k].key;
+            const y = k * this.rowH;
+            if (y < this.body.scrollTop) this.body.scrollTop = y;
+            else if (y + this.rowH > this.body.scrollTop + this.bodyH) this.body.scrollTop = y + this.rowH - this.bodyH;
+            this.pintarFilas(true);
+        };
+        let ok = true;
+        switch (e.key) {
+            case "ArrowDown": ir(i + 1); break;
+            case "ArrowUp": ir(i - 1); break;
+            case "Home": ir(0); break;
+            case "End": ir(this.filas.length - 1); break;
+            case "PageDown": ir(i + Math.max(1, Math.floor(this.bodyH / this.rowH) - 1)); break;
+            case "PageUp": ir(i - Math.max(1, Math.floor(this.bodyH / this.rowH) - 1)); break;
+            case "ArrowRight": if (f.tipo === "g" && (this.plegados.has(f.g!.clave))) this.toggle(f.g!.clave); else ir(i + 1); break;
+            case "ArrowLeft":
+                if (f.tipo === "g" && !this.plegados.has(f.g!.clave) && !this.plegadoEnVista(f.g!.clave)) this.toggle(f.g!.clave);
+                else { for (let j = i - 1; j >= 0; j--) if (this.filas[j].tipo === "g" && this.filas[j].nivel < f.nivel) { ir(j); break; } }
+                break;
+            case "Enter": case " ": this.seleccionar(f, e.ctrlKey || e.metaKey); break;
+            case "Escape": if (this.canInteract) this.selectionManager.clear().then(() => this.paintSelection()); break;
+            case "ContextMenu": case "F10":
+                if (e.key === "F10" && !e.shiftKey) { ok = false; break; }
+                if (this.canInteract) {
+                    const ids = this.idsDe(f);
+                    const g = this.bodySvg.querySelector(`g[data-k="${CSS.escape(key)}"]`);
+                    const r = g?.getBoundingClientRect();
+                    this.selectionManager.showContextMenu(ids.length === 1 ? ids[0] : ({} as ISelectionId), { x: r ? r.left + 40 : 0, y: r ? r.top : 0 });
+                }
+                break;
+            default: ok = false;
         }
-        L.push("");
-        L.push("── LOG ──");
-        this.log.forEach(t => L.push(t));
-        this.out.textContent = L.join("\n");
+        if (ok) { e.preventDefault(); e.stopPropagation(); }
+    }
+
+    private tooltip(f: Fila, x: number, y: number): void {
+        const items: powerbi.extensibility.VisualTooltipDataItem[] = [];
+        const fecha = (d: Dia | null) => d === null ? "—" : textoFecha(d, this.locale);
+        const pct = (p: number | null) => p === null ? "" : Math.round(Math.max(0, Math.min(1, p)) * 1000) / 10 + "%";
+        if (f.tipo === "g") {
+            const g = f.g!;
+            items.push({ displayName: this.nombres.groups[g.nivel] || this.t("Role_group", "Group"), value: g.nombre });
+            items.push({ displayName: this.nombres.start, value: fecha(g.inicio) });
+            items.push({ displayName: this.nombres.end, value: fecha(g.fin) });
+            if (g.inicio !== null && g.fin !== null) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(g.inicio, g.fin))) });
+            if (g.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(g.progreso) + " " + this.t("UI_Weighted", "(weighted by duration)") });
+            items.push({ displayName: this.t("UI_Tasks", "Tasks"), value: String(g.nTareas) });
+        } else {
+            const t = f.t!;
+            t.ruta.forEach((r, i) => items.push({ displayName: this.nombres.groups[i] || "", value: r }));
+            items.push({ displayName: this.nombres.task, value: t.nombre });
+            if (t.hito) items.push({ displayName: this.t("Role_milestone", "Milestone"), value: fecha(t.inicio) });
+            else {
+                items.push({ displayName: this.nombres.start, value: fecha(t.inicio) });
+                items.push({ displayName: this.nombres.end, value: fecha(t.fin) });
+                if (t.inicio !== null && t.fin !== null && t.fin >= t.inicio) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(t.inicio, t.fin))) });
+            }
+            if (t.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(t.progreso) });
+            const rec = this.recurso[t.fila];
+            if (rec) items.push({ displayName: this.nombres.resource, value: rec });
+            if (this.proActive && t.predecesoras.length) items.push({ displayName: this.t("Role_predecessors", "Predecessors"), value: t.predecesoras.join(", ") });
+            for (const tp of this.tips[t.fila] || []) items.push({ displayName: tp.name, value: tp.value });
+            const late = t.fin !== null && t.fin < this.corte && t.progreso !== null && t.progreso < 0.9999;
+            if (late) items.push({ displayName: "!", value: this.t("UI_Late", "Late: ended {0} days before the status date").replace("{0}", String(this.corte - t.fin!)) });
+            const av: Record<string, string> = {
+                sinFechas: this.t("UI_AvNoDates", "No dates"), finAntesInicio: this.t("UI_AvReversed", "End is before start (not swapped)"),
+                progresoFueraRango: this.t("UI_AvBadPct", "% out of range"), duplicada: this.t("UI_AvDup", "Same name in the same group: add Task ID"),
+            };
+            for (const a of t.avisos) if (av[a]) items.push({ displayName: "⚠", value: av[a] });
+        }
+        this.host.tooltipService.show({ dataItems: items as any, identities: f.tipo === "t" ? [this.idsDeFila[f.t!.fila]] : [], coordinates: [x, y], isTouchEvent: false });
+    }
+
+    // ── Licencia ──────────────────────────────────────────────────────────────
+
+    private requestLicense(): void {
+        if (this.licenseRequested) return;
+        this.licenseRequested = true;
+        try {
+            const lm: any = (this.host as any).licenseManager;
+            if (!lm) { this.licenseEnvUnsupported = true; this.licenseResolved = true; return; }
+            lm.getAvailableServicePlans().then(
+                (r: any) => {
+                    if (r?.isLicenseUnsupportedEnv === true || r?.isLicenseInfoAvailable === false) this.licenseEnvUnsupported = true;
+                    const plans: any[] = r?.plans ?? [];
+                    if (plans.some(p => isOurPaidPlan(p.spIdentifier) && (p.state === STATE_ACTIVE || p.state === STATE_WARNING))) this.isPro = true;
+                    this.licenseResolved = true;
+                    this.refreshAfterLicense();
+                },
+                () => { this.licenseEnvUnsupported = true; this.licenseResolved = true; this.refreshAfterLicense(); });
+        } catch {
+            this.licenseEnvUnsupported = true; this.licenseResolved = true;
+        }
+    }
+
+    private refreshAfterLicense(): void {
+        if (this.destroyed || !this.lastOptions) return;
+        this.draw();
+    }
+
+    private cancelLicenseIcon(): void {
+        if (this.licenseIconTimer !== null) { window.clearTimeout(this.licenseIconTimer); this.licenseIconTimer = null; }
+    }
+
+    private clearLicenseNotice(): void {
+        this.lastBlockedNotice = "";
+        this.cancelLicenseIcon();
+        if (!this.licenseIconShown) return;
+        this.licenseIconShown = false;
+        try { (this.host as any).licenseManager?.clearLicenseNotification?.(); } catch { /* best-effort */ }
+    }
+
+    /** Avisos de Power BI, nunca una interfaz de licencias propia: banner con la función y, ~10 s después, Upgrade. */
+    private notifyProFeatureBlocked(): void {
+        const lm: any = (this.host as any).licenseManager;
+        if (!lm) return;
+        if (this.isPro) { this.clearLicenseNotice(); return; }
+        const wanted = this.attemptedPro();
+        if (!wanted.length) { this.clearLicenseNotice(); return; }
+        if (!this.licenseResolved || this.licenseEnvUnsupported) return;
+        const signature = wanted.map(w => w.id).join("|") + "|" + JSON.stringify(this.lastDv?.metadata?.objects?.style ?? {});
+        if (signature === this.lastBlockedNotice) return;
+        this.lastBlockedNotice = signature;
+        this.licenseIconShown = true;
+        const list = wanted.map(w => w.label).join(", ");
+        const msg = (this.isPreview()
+            ? this.t("UI_NoticePreview", "Gantt: {0} — part of the Pro plan, shown here as a watermarked preview. Reading view shows the free result.")
+            : this.t("UI_NoticeBlocked", "Gantt: {0} — part of the Pro plan. Get a licence to enable it.")).replace("{0}", list);
+        const show = () => {
+            try { lm.notifyFeatureBlocked?.(msg.slice(0, 500)); } catch { /* best-effort */ }
+            this.cancelLicenseIcon();
+            this.licenseIconTimer = window.setTimeout(() => {
+                this.licenseIconTimer = null;
+                if (this.destroyed || this.isPro || !this.licenseIconShown) return;
+                try { lm.notifyLicenseRequired?.(NOTIFY_GENERAL); } catch { /* best-effort */ }
+            }, 10500);
+        };
+        let cleared: any;
+        try { cleared = lm.clearLicenseNotification?.(); } catch { /* best-effort */ }
+        if (cleared && typeof cleared.then === "function") cleared.then(show, show); else show();
+    }
+
+    // ── Formato desde el lienzo (on-object) ───────────────────────────────────
+
+    private subSelectable(e: Element, objectName: string, displayName: string, type: powerbi.visuals.SubSelectionStylesType): void {
+        if (!this.formatMode) { e.classList.remove(HtmlSubSelectableClass); return; }
+        e.classList.add(HtmlSubSelectableClass);
+        e.setAttribute(SubSelectableObjectNameAttribute, objectName);
+        e.setAttribute(SubSelectableDisplayNameAttribute, displayName);
+        e.setAttribute(SubSelectableTypeAttribute, String(type));
+    }
+
+    private updateOutlines(options: VisualUpdateOptions): void {
+        if (!this.formatMode) return;
+        const subs = (options as any).subSelections as powerbi.visuals.CustomVisualSubSelection[] | undefined;
+        this.subSelectionHelper.updateOutlinesFromSubSelections(subs ?? [], true);
+    }
+
+    private getSubSelectionStyles(subs: powerbi.visuals.CustomVisualSubSelection[]): powerbi.visuals.SubSelectionStyles | undefined {
+        const name = subs[0]?.customVisualObjects[0]?.objectName;
+        const ref = (objectName: string, propertyName: string, label: string) => ({ reference: { objectName, propertyName }, label });
+        const texto = (obj: string, color = "color", bold?: string) => ({ type: powerbi.visuals.SubSelectionStylesType.Text,
+            fontFamily: ref(obj, "fontFamily", this.t(`Prop_${obj}_fontFamily`, "Font")),
+            fontSize: ref(obj, "fontSize", this.t(`Prop_${obj}_fontSize`, "Text size")),
+            fontColor: ref(obj, color, this.t(`Prop_${obj}_${color}`, "Text color")),
+            ...(bold ? { bold: ref(obj, bold, this.t(`Prop_${obj}_${bold}`, "Bold")) } : {}) }) as any;
+        switch (name) {
+            case "timeline": return texto("timeline", "color", "bold");
+            case "grid": return texto("grid", "color", "headerBold");
+            case "bars": return texto("bars", "labelColor", "bold");
+            case "legend": return texto("legend");
+            case "footer": return texto("footer");
+            case "background": return { type: powerbi.visuals.SubSelectionStylesType.Shape, fill: ref("background", "color", this.t("Prop_background_color", "Color")) } as any;
+        }
+        return undefined;
+    }
+
+    private getSubSelectionShortcuts(subs: powerbi.visuals.CustomVisualSubSelection[]): powerbi.visuals.VisualSubSelectionShortcuts | undefined {
+        const name = subs[0]?.customVisualObjects[0]?.objectName;
+        const id = (objectName: string, propertyName: string) => ({ objectName, propertyName });
+        const nav = (card: string, label: string) => ({ type: powerbi.visuals.VisualShortcutType.Navigate, destinationInfo: { cardUid: "Visual-" + card + "_card" }, label });
+        const reset = (obj: string, props: string[]) => ({ type: powerbi.visuals.VisualShortcutType.Reset, relatedResetFormattingIds: props.map(p => id(obj, p)) });
+        switch (name) {
+            case "timeline": return [reset("timeline", ["fontFamily", "fontSize", "color", "bold"]), { type: powerbi.visuals.VisualShortcutType.Picker, ...id("timeline", "unit"), label: this.t("Prop_timeline_unit", "Unit") }, nav("timeline", this.t("Obj_timeline", "Time scale"))] as any;
+            case "grid": return [reset("grid", ["fontFamily", "fontSize", "color", "headerBold"]), nav("grid", this.t("Obj_grid", "Grid"))] as any;
+            case "bars": return [reset("bars", ["fontFamily", "fontSize", "labelColor", "bold"]), { type: powerbi.visuals.VisualShortcutType.Picker, ...id("bars", "labelPosition"), label: this.t("Prop_bars_labelPosition", "Label") }, nav("bars", this.t("Obj_bars", "Bars"))] as any;
+            case "legend": return [{ type: powerbi.visuals.VisualShortcutType.Toggle, ...id("legend", "show"), relatedToggledFormattingIds: [id("legend", "show")], disabledLabel: this.t("UI_HideLegend", "Hide legend"), enabledLabel: this.t("UI_ShowLegend", "Show legend") }, nav("legend", this.t("Obj_legend", "Legend"))] as any;
+            case "footer": return [{ type: powerbi.visuals.VisualShortcutType.Toggle, ...id("footer", "show"), relatedToggledFormattingIds: [id("footer", "show")], disabledLabel: this.t("UI_HideFooter", "Hide footer"), enabledLabel: this.t("UI_ShowFooter", "Show footer") }, nav("footer", this.t("Obj_footer", "Status footer"))] as any;
+            case "background": return [reset("background", ["color"]), nav("background", this.t("Obj_background", "Background"))] as any;
+        }
+        return undefined;
+    }
+
+    // ── Panel de formato ──────────────────────────────────────────────────────
+
+    public getFormattingModel(): powerbi.visuals.FormattingModel {
+        const s = this.s;
+        const T = (k: string, fb: string) => this.t(k, fb);
+        const d = (obj: string, prop: string) => ({ objectName: obj, propertyName: prop });
+        const name = (obj: string, prop: string, fb: string) => T(`Prop_${obj}_${prop}`, fb);
+        const num = (obj: string, prop: string, fb: string, v: number) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.NumUpDown, properties: { descriptor: d(obj, prop), value: v } } });
+        const tog = (obj: string, prop: string, fb: string, v: boolean) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.ToggleSwitch, properties: { descriptor: d(obj, prop), value: v } } });
+        const font = (obj: string, v: string) => ({ uid: `${obj}_fontFamily`, displayName: name(obj, "fontFamily", "Font"), control: { type: powerbi.visuals.FormattingComponent.FontPicker, properties: { descriptor: d(obj, "fontFamily"), value: v || "Segoe UI" } } });
+        const col = (obj: string, prop: string, fb: string, v: string) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.ColorPicker, properties: { descriptor: d(obj, prop), value: { value: v || "" } } } });
+        const dd = (obj: string, prop: string, fb: string, v: string, items: [string, string, string][]) => {
+            const list = items.map(([value, key, f]) => ({ value, displayName: T(key, f) }));
+            return { uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.Dropdown, properties: { descriptor: d(obj, prop), value: list.find(x => x.value === v) ?? list[0], items: list } as any } };
+        };
+        const card = (obj: string, fb: string, slices: any[]) => ({
+            uid: `${obj}_card`, displayName: T(`Obj_${obj}`, fb), groups: [{ uid: `${obj}_g`, displayName: "", slices }],
+            revertToDefaultDescriptors: slices.map(sl => sl.control.properties.descriptor),
+        });
+        const texto = (obj: string, v: { font: string; size: number; color: string }, colorProp = "color", colorFb = "Text color") =>
+            [font(obj, v.font), num(obj, "fontSize", "Text size", v.size), col(obj, colorProp, colorFb, v.color)];
+        // fx en el color de las barras (regla por fila); el color fijo se guarda a nivel general (altConstantValueSelector null).
+        const fill = col("bars", "fill", "Color", s.barFill);
+        (fill.control.properties as any).descriptor = { ...d("bars", "fill"), instanceKind: powerbi.VisualEnumerationInstanceKinds.ConstantOrRule,
+            selector: dataViewWildcard.createDataViewWildcardSelector(dataViewWildcard.DataViewWildcardMatchingOption.InstancesAndTotals), altConstantValueSelector: null };
+        const meses: [string, string, string][] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+            .map((m, i) => [String(i + 1), `Enum_month_${i + 1}`, m]);
+        return { cards: [
+            card("style", "Style template", [
+                dd("style", "template", "Template", s.template, [["clean", "Enum_tpl_clean", "Report theme"],
+                    ...PRO_STYLES.map(k => [k, "Enum_tpl_" + k, k.charAt(0).toUpperCase() + k.slice(1) + " (Pro)"] as [string, string, string])]),
+            ]),
+            card("layout", "Layout", [
+                tog("layout", "fitToFrame", "Fit to frame", s.fitToFrame),
+                dd("layout", "startCollapsed", "Start", s.startCollapsed, [["none", "Enum_collapse_none", "Expanded"], ["1", "Enum_collapse_1", "Collapsed to level 1"], ["2", "Enum_collapse_2", "Collapsed to level 2"]]),
+                dd("layout", "density", "Row height", s.density, [["compact", "Enum_density_compact", "Compact"], ["normal", "Enum_density_normal", "Normal"], ["relaxed", "Enum_density_relaxed", "Relaxed"]]),
+                dd("layout", "sort", "Order rows by", s.sort, [["start", "Enum_sort_start", "Start date"], ["name", "Enum_sort_name", "Name"], ["model", "Enum_sort_model", "Model order"]]),
+                tog("layout", "rowLines", "Row lines", s.rowLines),
+            ]),
+            card("timeline", "Time scale", [
+                dd("timeline", "unit", "Unit", s.unit, [["auto", "Enum_unit_auto", "Automatic"], ["day", "Enum_unit_day", "Day"], ["week", "Enum_unit_week", "Week"], ["month", "Enum_unit_month", "Month"], ["quarter", "Enum_unit_quarter", "Quarter"], ["year", "Enum_unit_year", "Year"]]),
+                dd("timeline", "weekStart", "Week starts on", s.weekStart, [["iso", "Enum_week_iso", "Monday (ISO week numbers)"], ["us", "Enum_week_us", "Sunday"]]),
+                dd("timeline", "fiscalMonth", "Fiscal year starts in", String(s.fiscalMonth), meses),
+                tog("timeline", "weekends", "Shade weekends", s.weekends),
+                tog("timeline", "gridlines", "Vertical gridlines", s.gridlines),
+                ...texto("timeline", { font: s.tlFont, size: s.tlSize, color: s.tlColor }),
+                tog("timeline", "bold", "Bold", s.tlBold),
+            ]),
+            card("grid", "Grid", [
+                tog("grid", "show", "Show", s.gridShow),
+                num("grid", "width", "Width % (0 = automatic)", s.gridWidth),
+                tog("grid", "showStart", "Start column", s.showStart),
+                tog("grid", "showEnd", "End column", s.showEnd),
+                tog("grid", "showProgress", "% Complete column", s.showProgress),
+                tog("grid", "showDuration", "Duration column", s.showDuration),
+                ...texto("grid", { font: s.gridFont, size: s.gridSize, color: s.gridColor }),
+                tog("grid", "headerBold", "Bold header", s.gridHeaderBold),
+            ]),
+            card("bars", "Bars", [
+                fill,
+                num("bars", "height", "Height % of the row", s.barHeight),
+                dd("bars", "labelPosition", "Label", s.labelPos, [["auto", "Enum_lbl_auto", "Automatic"], ["right", "Enum_lbl_right", "Right of the bar"], ["inside", "Enum_lbl_inside", "Inside"], ["off", "Enum_lbl_off", "Off"]]),
+                dd("bars", "labelContent", "Label shows", s.labelContent, [["name", "Enum_lc_name", "Task name"], ["progress", "Enum_lc_progress", "% Complete"], ["resource", "Enum_lc_resource", "Resource"], ["dates", "Enum_lc_dates", "Dates"]]),
+                ...texto("bars", { font: s.barFont, size: s.barSize, color: s.barLabelColor }, "labelColor", "Text color (empty = automatic)"),
+                tog("bars", "bold", "Bold", s.barBold),
+            ]),
+            card("groups", "Summary rows", [
+                col("groups", "fill", "Summary bar color", s.groupFill),
+                tog("groups", "bold", "Bold names", s.groupBold),
+                tog("groups", "showCount", "Count when collapsed", s.groupCount),
+            ]),
+            card("milestones", "Milestones", [
+                dd("milestones", "shape", "Shape", s.msShape, [["diamond", "Enum_ms_diamond", "Diamond"], ["circle", "Enum_ms_circle", "Circle"], ["flag", "Enum_ms_flag", "Flag"]]),
+                col("milestones", "fill", "Color", s.msFill),
+                tog("milestones", "showLabel", "Label", s.msLabel),
+            ]),
+            card("status", "Today and status", [
+                tog("status", "showToday", "Today line", s.showToday),
+                col("status", "todayColor", "Line color", s.todayColor),
+                tog("status", "markLate", "Mark late tasks", s.markLate),
+                col("status", "lateColor", "Late color", s.lateColor),
+            ]),
+            card("legend", "Legend", [
+                tog("legend", "show", "Show", s.legend),
+                dd("legend", "position", "Position", s.legendPos, [["top", "Enum_lpos_top", "Top"], ["bottom", "Enum_lpos_bottom", "Bottom"]]),
+                ...texto("legend", { font: s.legFont, size: s.legSize, color: s.legColor }),
+            ]),
+            card("footer", "Status footer", [
+                tog("footer", "show", "Show", s.footer),
+                tog("footer", "exportGuide", "Export guide while editing", s.exportGuide),
+                ...texto("footer", { font: s.footFont, size: s.footSize, color: s.footColor }),
+            ]),
+            card("dependencies", "Dependencies (Pro)", [
+                tog("dependencies", "show", "Show arrows", s.depShow),
+                col("dependencies", "color", "Arrow color", s.depColor),
+                col("dependencies", "brokenColor", "Broken link color", s.depBroken),
+            ]),
+            card("baseline", "Plan vs actual (Pro)", [
+                col("baseline", "fill", "Baseline color", s.baseFill),
+                tog("baseline", "showSlip", "Show slip in days", s.showSlip),
+                tog("baseline", "slipColumn", "Slip column in the grid", s.slipColumn),
+            ]),
+            card("accessibility", "Accessibility", [
+                dd("accessibility", "highContrast", "High contrast", s.hcMode, [["auto", "Enum_hc_auto", "Automatic (Windows setting)"], ["on", "Enum_hc_on", "On"]]),
+                col("accessibility", "focusColor", "Focus color", s.focusColor),
+                num("accessibility", "focusWidth", "Focus width", s.focusWidth),
+                num("accessibility", "minTextSize", "Minimum text size", s.minText),
+            ]),
+            card("background", "Background", [
+                col("background", "color", "Color", s.background),
+            ]),
+        ] } as any;
     }
 }

@@ -1,51 +1,1209 @@
 {
   "dataRoles": [
-    { "name": "task", "kind": "Grouping", "displayName": "Task" },
-    { "name": "taskId", "kind": "Grouping", "displayName": "Task ID" },
-    { "name": "group", "kind": "Grouping", "displayName": "Group" },
-    { "name": "start", "kind": "Measure", "displayName": "Start" },
-    { "name": "end", "kind": "Measure", "displayName": "End" },
-    { "name": "duration", "kind": "Measure", "displayName": "Duration" },
-    { "name": "progress", "kind": "Measure", "displayName": "% Complete" },
-    { "name": "milestone", "kind": "GroupingOrMeasure", "displayName": "Milestone" },
-    { "name": "predecessors", "kind": "GroupingOrMeasure", "displayName": "Predecessors" },
-    { "name": "dateGroup", "kind": "Grouping", "displayName": "Date as grouping (test)" },
-    { "name": "tooltips", "kind": "Measure", "displayName": "Tooltips" }
+    {
+      "name": "task",
+      "kind": "Grouping",
+      "displayName": "Task",
+      "displayNameKey": "Role_task",
+      "description": "The name of each row.",
+      "descriptionKey": "Role_task_Desc"
+    },
+    {
+      "name": "taskId",
+      "kind": "Grouping",
+      "displayName": "Task ID",
+      "displayNameKey": "Role_taskId",
+      "description": "Unique id of each task. Add it if two tasks can share a name; Predecessors refer to it.",
+      "descriptionKey": "Role_taskId_Desc"
+    },
+    {
+      "name": "group",
+      "kind": "Grouping",
+      "displayName": "Group",
+      "displayNameKey": "Role_group",
+      "description": "Up to 3 fields (project, phase…). Each value is a collapsible summary row.",
+      "descriptionKey": "Role_group_Desc"
+    },
+    {
+      "name": "start",
+      "kind": "Measure",
+      "displayName": "Start",
+      "displayNameKey": "Role_start",
+      "description": "Start date (a Date or Date/time column).",
+      "descriptionKey": "Role_start_Desc"
+    },
+    {
+      "name": "end",
+      "kind": "Measure",
+      "displayName": "End",
+      "displayNameKey": "Role_end",
+      "description": "End date, inclusive: a task that starts and ends on the same day lasts 1 day.",
+      "descriptionKey": "Role_end_Desc"
+    },
+    {
+      "name": "duration",
+      "kind": "Measure",
+      "displayName": "Duration (days)",
+      "displayNameKey": "Role_duration",
+      "description": "Calendar days, used when End is empty.",
+      "descriptionKey": "Role_duration_Desc"
+    },
+    {
+      "name": "progress",
+      "kind": "Measure",
+      "displayName": "% Complete",
+      "displayNameKey": "Role_progress",
+      "description": "0–1 or 0–100, detected per column.",
+      "descriptionKey": "Role_progress_Desc"
+    },
+    {
+      "name": "milestone",
+      "kind": "GroupingOrMeasure",
+      "displayName": "Milestone",
+      "displayNameKey": "Role_milestone",
+      "description": "Any value except empty, 0, No or False marks the row as a milestone.",
+      "descriptionKey": "Role_milestone_Desc"
+    },
+    {
+      "name": "legend",
+      "kind": "Grouping",
+      "displayName": "Legend",
+      "displayNameKey": "Role_legend",
+      "description": "Colors the bars by category.",
+      "descriptionKey": "Role_legend_Desc"
+    },
+    {
+      "name": "resource",
+      "kind": "Grouping",
+      "displayName": "Resource",
+      "displayNameKey": "Role_resource",
+      "description": "Text shown next to the bar (owner, team).",
+      "descriptionKey": "Role_resource_Desc"
+    },
+    {
+      "name": "statusDate",
+      "kind": "Measure",
+      "displayName": "Status date",
+      "displayNameKey": "Role_statusDate",
+      "description": "Cut-off date for late tasks and the status line. Empty = today.",
+      "descriptionKey": "Role_statusDate_Desc"
+    },
+    {
+      "name": "predecessors",
+      "kind": "Grouping",
+      "displayName": "Predecessors (Pro)",
+      "displayNameKey": "Role_predecessors",
+      "description": "Task IDs this task waits for, separated by commas. Finish-to-start.",
+      "descriptionKey": "Role_predecessors_Desc"
+    },
+    {
+      "name": "baselineStart",
+      "kind": "Measure",
+      "displayName": "Baseline start (Pro)",
+      "displayNameKey": "Role_baselineStart",
+      "description": "Planned start, drawn under the actual bar.",
+      "descriptionKey": "Role_baselineStart_Desc"
+    },
+    {
+      "name": "baselineEnd",
+      "kind": "Measure",
+      "displayName": "Baseline end (Pro)",
+      "displayNameKey": "Role_baselineEnd",
+      "description": "Planned end, drawn under the actual bar.",
+      "descriptionKey": "Role_baselineEnd_Desc"
+    },
+    {
+      "name": "gridColumns",
+      "kind": "Measure",
+      "displayName": "Grid columns (Pro)",
+      "displayNameKey": "Role_gridColumns",
+      "description": "Up to 3 measures as extra columns in the grid.",
+      "descriptionKey": "Role_gridColumns_Desc"
+    },
+    {
+      "name": "tooltips",
+      "kind": "Measure",
+      "displayName": "Tooltips",
+      "displayNameKey": "Role_tooltips",
+      "description": "Extra values in the tooltip.",
+      "descriptionKey": "Role_tooltips_Desc"
+    }
   ],
-  "dataViewMappings": [{
-    "conditions": [{ "task": { "max": 1 }, "taskId": { "max": 1 }, "group": { "max": 3 }, "start": { "max": 1 }, "end": { "max": 1 },
-                     "duration": { "max": 1 }, "progress": { "max": 1 }, "milestone": { "max": 1 }, "predecessors": { "max": 1 },
-                     "dateGroup": { "max": 1 }, "tooltips": { "max": 5 } }],
-    "categorical": {
-      "categories": {
-        "select": [
-          { "bind": { "to": "group" } }, { "bind": { "to": "task" } }, { "bind": { "to": "taskId" } },
-          { "bind": { "to": "milestone" } }, { "bind": { "to": "predecessors" } }, { "bind": { "to": "dateGroup" } }
-        ],
-        "dataReductionAlgorithm": { "window": { "count": 30000 } }
-      },
-      "values": {
-        "select": [
-          { "bind": { "to": "start" } }, { "bind": { "to": "end" } }, { "bind": { "to": "duration" } }, { "bind": { "to": "progress" } },
-          { "bind": { "to": "milestone" } }, { "bind": { "to": "predecessors" } }, { "bind": { "to": "tooltips" } }
-        ]
+  "dataViewMappings": [
+    {
+      "conditions": [
+        {
+          "task": {
+            "max": 1
+          },
+          "taskId": {
+            "max": 1
+          },
+          "group": {
+            "max": 3
+          },
+          "start": {
+            "max": 1
+          },
+          "end": {
+            "max": 1
+          },
+          "duration": {
+            "max": 1
+          },
+          "progress": {
+            "max": 1
+          },
+          "milestone": {
+            "max": 1
+          },
+          "legend": {
+            "max": 1
+          },
+          "resource": {
+            "max": 1
+          },
+          "statusDate": {
+            "max": 1
+          },
+          "predecessors": {
+            "max": 1
+          },
+          "baselineStart": {
+            "max": 1
+          },
+          "baselineEnd": {
+            "max": 1
+          },
+          "gridColumns": {
+            "max": 3
+          },
+          "tooltips": {
+            "max": 10
+          }
+        }
+      ],
+      "categorical": {
+        "categories": {
+          "select": [
+            {
+              "bind": {
+                "to": "group"
+              }
+            },
+            {
+              "bind": {
+                "to": "task"
+              }
+            },
+            {
+              "bind": {
+                "to": "taskId"
+              }
+            },
+            {
+              "bind": {
+                "to": "milestone"
+              }
+            },
+            {
+              "bind": {
+                "to": "legend"
+              }
+            },
+            {
+              "bind": {
+                "to": "resource"
+              }
+            },
+            {
+              "bind": {
+                "to": "predecessors"
+              }
+            }
+          ],
+          "dataReductionAlgorithm": {
+            "window": {
+              "count": 30000
+            }
+          }
+        },
+        "values": {
+          "select": [
+            {
+              "bind": {
+                "to": "start"
+              }
+            },
+            {
+              "bind": {
+                "to": "end"
+              }
+            },
+            {
+              "bind": {
+                "to": "duration"
+              }
+            },
+            {
+              "bind": {
+                "to": "progress"
+              }
+            },
+            {
+              "bind": {
+                "to": "milestone"
+              }
+            },
+            {
+              "bind": {
+                "to": "statusDate"
+              }
+            },
+            {
+              "bind": {
+                "to": "baselineStart"
+              }
+            },
+            {
+              "bind": {
+                "to": "baselineEnd"
+              }
+            },
+            {
+              "bind": {
+                "to": "gridColumns"
+              }
+            },
+            {
+              "bind": {
+                "to": "tooltips"
+              }
+            }
+          ]
+        }
       }
     }
-  }],
-  "drilldown": { "roles": ["group"] },
+  ],
   "objects": {
-    "diag": {
-      "displayName": "Diagnostic",
+    "style": {
+      "displayName": "Style template",
+      "displayNameKey": "Obj_style",
       "properties": {
-        "clicks": { "displayName": "Saved clicks", "type": { "numeric": true } }
+        "template": {
+          "displayName": "Template",
+          "displayNameKey": "Prop_style_template",
+          "type": {
+            "enumeration": [
+              {
+                "value": "clean",
+                "displayName": "Report theme",
+                "displayNameKey": "Enum_tpl_clean"
+              },
+              {
+                "value": "boardroom",
+                "displayName": "Boardroom (Pro)",
+                "displayNameKey": "Enum_tpl_boardroom"
+              },
+              {
+                "value": "ledger",
+                "displayName": "Ledger (Pro)",
+                "displayNameKey": "Enum_tpl_ledger"
+              },
+              {
+                "value": "editorial",
+                "displayName": "Editorial (Pro)",
+                "displayNameKey": "Enum_tpl_editorial"
+              },
+              {
+                "value": "signal",
+                "displayName": "Signal (Pro)",
+                "displayNameKey": "Enum_tpl_signal"
+              },
+              {
+                "value": "aurora",
+                "displayName": "Aurora (Pro)",
+                "displayNameKey": "Enum_tpl_aurora"
+              },
+              {
+                "value": "terrace",
+                "displayName": "Terrace (Pro)",
+                "displayNameKey": "Enum_tpl_terrace"
+              }
+            ]
+          }
+        },
+        "guide": {
+          "displayName": "Setup guide",
+          "displayNameKey": "Prop_style_guide",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "layout": {
+      "displayName": "Layout",
+      "displayNameKey": "Obj_layout",
+      "properties": {
+        "fitToFrame": {
+          "displayName": "Fit to frame",
+          "displayNameKey": "Prop_layout_fitToFrame",
+          "type": {
+            "bool": true
+          }
+        },
+        "startCollapsed": {
+          "displayName": "Start",
+          "displayNameKey": "Prop_layout_startCollapsed",
+          "type": {
+            "enumeration": [
+              {
+                "value": "none",
+                "displayName": "Expanded",
+                "displayNameKey": "Enum_collapse_none"
+              },
+              {
+                "value": "1",
+                "displayName": "Collapsed to level 1",
+                "displayNameKey": "Enum_collapse_1"
+              },
+              {
+                "value": "2",
+                "displayName": "Collapsed to level 2",
+                "displayNameKey": "Enum_collapse_2"
+              }
+            ]
+          }
+        },
+        "density": {
+          "displayName": "Row height",
+          "displayNameKey": "Prop_layout_density",
+          "type": {
+            "enumeration": [
+              {
+                "value": "compact",
+                "displayName": "Compact",
+                "displayNameKey": "Enum_density_compact"
+              },
+              {
+                "value": "normal",
+                "displayName": "Normal",
+                "displayNameKey": "Enum_density_normal"
+              },
+              {
+                "value": "relaxed",
+                "displayName": "Relaxed",
+                "displayNameKey": "Enum_density_relaxed"
+              }
+            ]
+          }
+        },
+        "rowLines": {
+          "displayName": "Row lines",
+          "displayNameKey": "Prop_layout_rowLines",
+          "type": {
+            "bool": true
+          }
+        },
+        "sort": {
+          "displayName": "Order rows by",
+          "displayNameKey": "Prop_layout_sort",
+          "type": {
+            "enumeration": [
+              {
+                "value": "start",
+                "displayName": "Start date",
+                "displayNameKey": "Enum_sort_start"
+              },
+              {
+                "value": "name",
+                "displayName": "Name",
+                "displayNameKey": "Enum_sort_name"
+              },
+              {
+                "value": "model",
+                "displayName": "Model order",
+                "displayNameKey": "Enum_sort_model"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "timeline": {
+      "displayName": "Time scale",
+      "displayNameKey": "Obj_timeline",
+      "properties": {
+        "unit": {
+          "displayName": "Unit",
+          "displayNameKey": "Prop_timeline_unit",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Automatic",
+                "displayNameKey": "Enum_unit_auto"
+              },
+              {
+                "value": "day",
+                "displayName": "Day",
+                "displayNameKey": "Enum_unit_day"
+              },
+              {
+                "value": "week",
+                "displayName": "Week",
+                "displayNameKey": "Enum_unit_week"
+              },
+              {
+                "value": "month",
+                "displayName": "Month",
+                "displayNameKey": "Enum_unit_month"
+              },
+              {
+                "value": "quarter",
+                "displayName": "Quarter",
+                "displayNameKey": "Enum_unit_quarter"
+              },
+              {
+                "value": "year",
+                "displayName": "Year",
+                "displayNameKey": "Enum_unit_year"
+              }
+            ]
+          }
+        },
+        "weekStart": {
+          "displayName": "Week starts on",
+          "displayNameKey": "Prop_timeline_weekStart",
+          "type": {
+            "enumeration": [
+              {
+                "value": "iso",
+                "displayName": "Monday (ISO week numbers)",
+                "displayNameKey": "Enum_week_iso"
+              },
+              {
+                "value": "us",
+                "displayName": "Sunday",
+                "displayNameKey": "Enum_week_us"
+              }
+            ]
+          }
+        },
+        "fiscalMonth": {
+          "displayName": "Fiscal year starts in",
+          "displayNameKey": "Prop_timeline_fiscalMonth",
+          "type": {
+            "enumeration": [
+              {
+                "value": "1",
+                "displayName": "January",
+                "displayNameKey": "Enum_month_1"
+              },
+              {
+                "value": "2",
+                "displayName": "February",
+                "displayNameKey": "Enum_month_2"
+              },
+              {
+                "value": "3",
+                "displayName": "March",
+                "displayNameKey": "Enum_month_3"
+              },
+              {
+                "value": "4",
+                "displayName": "April",
+                "displayNameKey": "Enum_month_4"
+              },
+              {
+                "value": "5",
+                "displayName": "May",
+                "displayNameKey": "Enum_month_5"
+              },
+              {
+                "value": "6",
+                "displayName": "June",
+                "displayNameKey": "Enum_month_6"
+              },
+              {
+                "value": "7",
+                "displayName": "July",
+                "displayNameKey": "Enum_month_7"
+              },
+              {
+                "value": "8",
+                "displayName": "August",
+                "displayNameKey": "Enum_month_8"
+              },
+              {
+                "value": "9",
+                "displayName": "September",
+                "displayNameKey": "Enum_month_9"
+              },
+              {
+                "value": "10",
+                "displayName": "October",
+                "displayNameKey": "Enum_month_10"
+              },
+              {
+                "value": "11",
+                "displayName": "November",
+                "displayNameKey": "Enum_month_11"
+              },
+              {
+                "value": "12",
+                "displayName": "December",
+                "displayNameKey": "Enum_month_12"
+              }
+            ]
+          }
+        },
+        "weekends": {
+          "displayName": "Shade weekends",
+          "displayNameKey": "Prop_timeline_weekends",
+          "type": {
+            "bool": true
+          }
+        },
+        "gridlines": {
+          "displayName": "Vertical gridlines",
+          "displayNameKey": "Prop_timeline_gridlines",
+          "type": {
+            "bool": true
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font",
+          "displayNameKey": "Prop_timeline_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Text size",
+          "displayNameKey": "Prop_timeline_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Text color",
+          "displayNameKey": "Prop_timeline_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "bold": {
+          "displayName": "Bold",
+          "displayNameKey": "Prop_timeline_bold",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "grid": {
+      "displayName": "Grid",
+      "displayNameKey": "Obj_grid",
+      "properties": {
+        "show": {
+          "displayName": "Show",
+          "displayNameKey": "Prop_grid_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "width": {
+          "displayName": "Width % (0 = automatic)",
+          "displayNameKey": "Prop_grid_width",
+          "type": {
+            "numeric": true
+          }
+        },
+        "showStart": {
+          "displayName": "Start column",
+          "displayNameKey": "Prop_grid_showStart",
+          "type": {
+            "bool": true
+          }
+        },
+        "showEnd": {
+          "displayName": "End column",
+          "displayNameKey": "Prop_grid_showEnd",
+          "type": {
+            "bool": true
+          }
+        },
+        "showProgress": {
+          "displayName": "% Complete column",
+          "displayNameKey": "Prop_grid_showProgress",
+          "type": {
+            "bool": true
+          }
+        },
+        "showDuration": {
+          "displayName": "Duration column",
+          "displayNameKey": "Prop_grid_showDuration",
+          "type": {
+            "bool": true
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font",
+          "displayNameKey": "Prop_grid_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Text size",
+          "displayNameKey": "Prop_grid_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Text color",
+          "displayNameKey": "Prop_grid_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "headerBold": {
+          "displayName": "Bold header",
+          "displayNameKey": "Prop_grid_headerBold",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "bars": {
+      "displayName": "Bars",
+      "displayNameKey": "Obj_bars",
+      "properties": {
+        "fill": {
+          "displayName": "Color",
+          "displayNameKey": "Prop_bars_fill",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "height": {
+          "displayName": "Height % of the row",
+          "displayNameKey": "Prop_bars_height",
+          "type": {
+            "numeric": true
+          }
+        },
+        "labelPosition": {
+          "displayName": "Label",
+          "displayNameKey": "Prop_bars_labelPosition",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Automatic",
+                "displayNameKey": "Enum_lbl_auto"
+              },
+              {
+                "value": "right",
+                "displayName": "Right of the bar",
+                "displayNameKey": "Enum_lbl_right"
+              },
+              {
+                "value": "inside",
+                "displayName": "Inside",
+                "displayNameKey": "Enum_lbl_inside"
+              },
+              {
+                "value": "off",
+                "displayName": "Off",
+                "displayNameKey": "Enum_lbl_off"
+              }
+            ]
+          }
+        },
+        "labelContent": {
+          "displayName": "Label shows",
+          "displayNameKey": "Prop_bars_labelContent",
+          "type": {
+            "enumeration": [
+              {
+                "value": "name",
+                "displayName": "Task name",
+                "displayNameKey": "Enum_lc_name"
+              },
+              {
+                "value": "progress",
+                "displayName": "% Complete",
+                "displayNameKey": "Enum_lc_progress"
+              },
+              {
+                "value": "resource",
+                "displayName": "Resource",
+                "displayNameKey": "Enum_lc_resource"
+              },
+              {
+                "value": "dates",
+                "displayName": "Dates",
+                "displayNameKey": "Enum_lc_dates"
+              }
+            ]
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font",
+          "displayNameKey": "Prop_bars_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Text size",
+          "displayNameKey": "Prop_bars_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "labelColor": {
+          "displayName": "Text color (empty = automatic)",
+          "displayNameKey": "Prop_bars_labelColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "bold": {
+          "displayName": "Bold",
+          "displayNameKey": "Prop_bars_bold",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "groups": {
+      "displayName": "Summary rows",
+      "displayNameKey": "Obj_groups",
+      "properties": {
+        "fill": {
+          "displayName": "Summary bar color",
+          "displayNameKey": "Prop_groups_fill",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "bold": {
+          "displayName": "Bold names",
+          "displayNameKey": "Prop_groups_bold",
+          "type": {
+            "bool": true
+          }
+        },
+        "showCount": {
+          "displayName": "Count when collapsed",
+          "displayNameKey": "Prop_groups_showCount",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "milestones": {
+      "displayName": "Milestones",
+      "displayNameKey": "Obj_milestones",
+      "properties": {
+        "shape": {
+          "displayName": "Shape",
+          "displayNameKey": "Prop_milestones_shape",
+          "type": {
+            "enumeration": [
+              {
+                "value": "diamond",
+                "displayName": "Diamond",
+                "displayNameKey": "Enum_ms_diamond"
+              },
+              {
+                "value": "circle",
+                "displayName": "Circle",
+                "displayNameKey": "Enum_ms_circle"
+              },
+              {
+                "value": "flag",
+                "displayName": "Flag",
+                "displayNameKey": "Enum_ms_flag"
+              }
+            ]
+          }
+        },
+        "fill": {
+          "displayName": "Color",
+          "displayNameKey": "Prop_milestones_fill",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "showLabel": {
+          "displayName": "Label",
+          "displayNameKey": "Prop_milestones_showLabel",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "status": {
+      "displayName": "Today and status",
+      "displayNameKey": "Obj_status",
+      "properties": {
+        "showToday": {
+          "displayName": "Today line",
+          "displayNameKey": "Prop_status_showToday",
+          "type": {
+            "bool": true
+          }
+        },
+        "todayColor": {
+          "displayName": "Line color",
+          "displayNameKey": "Prop_status_todayColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "markLate": {
+          "displayName": "Mark late tasks",
+          "displayNameKey": "Prop_status_markLate",
+          "type": {
+            "bool": true
+          }
+        },
+        "lateColor": {
+          "displayName": "Late color",
+          "displayNameKey": "Prop_status_lateColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "legend": {
+      "displayName": "Legend",
+      "displayNameKey": "Obj_legend",
+      "properties": {
+        "show": {
+          "displayName": "Show",
+          "displayNameKey": "Prop_legend_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "position": {
+          "displayName": "Position",
+          "displayNameKey": "Prop_legend_position",
+          "type": {
+            "enumeration": [
+              {
+                "value": "top",
+                "displayName": "Top",
+                "displayNameKey": "Enum_lpos_top"
+              },
+              {
+                "value": "bottom",
+                "displayName": "Bottom",
+                "displayNameKey": "Enum_lpos_bottom"
+              }
+            ]
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font",
+          "displayNameKey": "Prop_legend_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Text size",
+          "displayNameKey": "Prop_legend_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Text color",
+          "displayNameKey": "Prop_legend_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "footer": {
+      "displayName": "Status footer",
+      "displayNameKey": "Obj_footer",
+      "properties": {
+        "show": {
+          "displayName": "Show",
+          "displayNameKey": "Prop_footer_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "exportGuide": {
+          "displayName": "Export guide while editing",
+          "displayNameKey": "Prop_footer_exportGuide",
+          "type": {
+            "bool": true
+          }
+        },
+        "fontFamily": {
+          "displayName": "Font",
+          "displayNameKey": "Prop_footer_fontFamily",
+          "type": {
+            "formatting": {
+              "fontFamily": true
+            }
+          }
+        },
+        "fontSize": {
+          "displayName": "Text size",
+          "displayNameKey": "Prop_footer_fontSize",
+          "type": {
+            "formatting": {
+              "fontSize": true
+            }
+          }
+        },
+        "color": {
+          "displayName": "Text color",
+          "displayNameKey": "Prop_footer_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "baseline": {
+      "displayName": "Plan vs actual (Pro)",
+      "displayNameKey": "Obj_baseline",
+      "properties": {
+        "fill": {
+          "displayName": "Baseline color",
+          "displayNameKey": "Prop_baseline_fill",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "showSlip": {
+          "displayName": "Show slip in days",
+          "displayNameKey": "Prop_baseline_showSlip",
+          "type": {
+            "bool": true
+          }
+        },
+        "slipColumn": {
+          "displayName": "Slip column in the grid",
+          "displayNameKey": "Prop_baseline_slipColumn",
+          "type": {
+            "bool": true
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "displayName": "Dependencies (Pro)",
+      "displayNameKey": "Obj_dependencies",
+      "properties": {
+        "show": {
+          "displayName": "Show arrows",
+          "displayNameKey": "Prop_dependencies_show",
+          "type": {
+            "bool": true
+          }
+        },
+        "color": {
+          "displayName": "Arrow color",
+          "displayNameKey": "Prop_dependencies_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "brokenColor": {
+          "displayName": "Broken link color",
+          "displayNameKey": "Prop_dependencies_brokenColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "accessibility": {
+      "displayName": "Accessibility",
+      "displayNameKey": "Obj_accessibility",
+      "properties": {
+        "highContrast": {
+          "displayName": "High contrast",
+          "displayNameKey": "Prop_accessibility_highContrast",
+          "type": {
+            "enumeration": [
+              {
+                "value": "auto",
+                "displayName": "Automatic (Windows setting)",
+                "displayNameKey": "Enum_hc_auto"
+              },
+              {
+                "value": "on",
+                "displayName": "On",
+                "displayNameKey": "Enum_hc_on"
+              }
+            ]
+          }
+        },
+        "focusColor": {
+          "displayName": "Focus color",
+          "displayNameKey": "Prop_accessibility_focusColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        },
+        "focusWidth": {
+          "displayName": "Focus width",
+          "displayNameKey": "Prop_accessibility_focusWidth",
+          "type": {
+            "numeric": true
+          }
+        },
+        "minTextSize": {
+          "displayName": "Minimum text size",
+          "displayNameKey": "Prop_accessibility_minTextSize",
+          "type": {
+            "numeric": true
+          }
+        }
+      }
+    },
+    "background": {
+      "displayName": "Background",
+      "displayNameKey": "Obj_background",
+      "properties": {
+        "color": {
+          "displayName": "Color",
+          "displayNameKey": "Prop_background_color",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "state": {
+      "displayName": "State",
+      "displayNameKey": "Obj_state",
+      "properties": {
+        "collapsed": {
+          "displayName": "Collapsed groups",
+          "displayNameKey": "Prop_state_collapsed",
+          "type": {
+            "text": true
+          }
+        }
       }
     }
+  },
+  "tooltips": {
+    "supportedTypes": {
+      "default": true,
+      "canvas": true
+    },
+    "roles": [
+      "tooltips"
+    ]
+  },
+  "sorting": {
+    "default": {}
   },
   "supportsHighlight": true,
   "supportsLandingPage": true,
   "supportsEmptyDataView": true,
   "supportsKeyboardFocus": true,
   "supportsMultiVisualSelection": true,
-  "suppressDefaultTitle": false,
-  "privileges": []
+  "privileges": [],
+  "supportsOnObjectFormatting": true,
+  "enablePointerEventsFormatMode": true
 }

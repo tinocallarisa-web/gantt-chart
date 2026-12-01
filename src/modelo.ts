@@ -25,6 +25,8 @@ export interface Entrada {
     predecessors?: Valor[];
     /** highlights de Start (o de la primera medida con highlights); null = sin resaltado en el informe */
     resalte?: Valor[] | null;
+    /** Orden de filas y grupos: fecha de inicio (por defecto), nombre u orden del modelo (orden de llegada). */
+    orden?: "start" | "name" | "model";
 }
 
 export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "conHora" | "duplicada";
@@ -187,10 +189,25 @@ function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
     return { peso, hecho, hitos };
 }
 
-function ordenarArbol(g: Grupo): void {
-    g.tareas.sort(ordenarTareas);
-    g.grupos.forEach(ordenarArbol);
-    g.grupos.sort(ordenarGrupos);
+function primeraFila(g: Grupo): number {
+    let m = Infinity;
+    for (const t of g.tareas) m = Math.min(m, t.fila);
+    for (const h of g.grupos) m = Math.min(m, primeraFila(h));
+    return m;
+}
+
+function ordenarArbol(g: Grupo, orden: "start" | "name" | "model"): void {
+    g.grupos.forEach(h => ordenarArbol(h, orden));
+    if (orden === "name") {
+        g.tareas.sort((a, b) => a.nombre.localeCompare(b.nombre) || ordenarTareas(a, b));
+        g.grupos.sort((a, b) => a.nombre.localeCompare(b.nombre));
+    } else if (orden === "model") {
+        g.tareas.sort((a, b) => a.fila - b.fila);
+        g.grupos.sort((a, b) => primeraFila(a) - primeraFila(b));
+    } else {
+        g.tareas.sort(ordenarTareas);
+        g.grupos.sort(ordenarGrupos);
+    }
 }
 
 export function construir(e: Entrada): Modelo {
@@ -270,7 +287,7 @@ export function construir(e: Entrada): Modelo {
     }
 
     resumir(raiz);
-    ordenarArbol(raiz);
+    ordenarArbol(raiz, e.orden ?? "start");
 
     // enlaces fin→inicio: por Task ID; sin Task ID, por nombre si es único
     const porId = new Map<string, Tarea>();
