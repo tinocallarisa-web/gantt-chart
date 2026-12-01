@@ -29,7 +29,7 @@ export interface Entrada {
     orden?: "start" | "name" | "model";
 }
 
-export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "progresoMezclado" | "conHora" | "duplicada";
+export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "progresoMezclado" | "conHora" | "duplicada" | "unaFecha";
 
 export interface Tarea {
     fila: number;                // índice en el DataView (para la selección)
@@ -75,7 +75,7 @@ export interface Modelo {
     hayResalte: boolean;
     conHora: boolean;            // alguna fecha trae hora ≠ 00:00 (se trunca al día, con aviso)
     rango: { inicio: Dia; fin: Dia } | null;
-    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number };
+    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number; unaFecha: number };
 }
 
 const SEP = "␟";
@@ -226,7 +226,7 @@ export function construir(e: Entrada): Modelo {
     const raiz = grupoVacio("", "", -1);
     const indice = new Map<string, Grupo>();
     const tareas: Tarea[] = [];
-    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, progresoMezclado: 0, duplicadas: 0 };
+    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, progresoMezclado: 0, duplicadas: 0, unaFecha: 0 };
     let conHora = false;
     const vistas = new Map<string, Tarea>();
 
@@ -263,6 +263,7 @@ export function construir(e: Entrada): Modelo {
             }
         }
         if (inicio === null && fin === null) { avisos.push("sinFechas"); cuentas.sinFechas++; }
+        else if (!hito && (inicio === null || fin === null)) { avisos.push("unaFecha"); cuentas.unaFecha++; }
         else if (inicio !== null && fin !== null && fin < inicio) { avisos.push("finAntesInicio"); cuentas.finAntesInicio++; }
 
         const clave = id !== null ? `id${SEP}${id}` : `r${SEP}${ruta.join(SEP)}${SEP}${nombre}`;

@@ -194,3 +194,12 @@ test("orden por nombre y por orden del modelo", () => {
     assert.deepEqual(grupo(modelo, "Alpha").grupos.map(g => g.nombre), ["Design", "Build"]);
     assert.deepEqual(grupo(modelo, "Alpha", "Design").tareas.map(t => t.id), ["1", "2"]);
 });
+
+test("tarea con una sola fecha (sin inicio o sin fin): se marca, no se dibuja como tarea de un día", () => {
+    const m = construir(plan({ start: [null, D(2027, 4, 2), D(2027, 4, 5), D(2027, 10, 4), D(2027, 10, 18)],
+        end: [D(2027, 3, 31), D(2027, 4, 2), null, D(2027, 10, 14), D(2027, 10, 21)] }));
+    assert.ok(m.tareas[0].avisos.includes("unaFecha"));
+    assert.ok(m.tareas[2].avisos.includes("unaFecha"));
+    assert.ok(!m.tareas[1].avisos.includes("unaFecha"));      // hito con una fecha: normal
+    assert.equal(m.cuentas.unaFecha, 2);
+});

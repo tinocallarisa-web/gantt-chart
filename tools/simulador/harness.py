@@ -111,8 +111,10 @@ def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     return {"source": src, "values": vals}
 
 
-def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True):
-    D = lambda x: {"__d": x.isoformat()}
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None):
+    D = lambda x: {"__d": x.isoformat()} if x is not None else None
+    if sin_inicio:
+        filas = [dict(f, start=None) if sin_inicio(f) else f for f in filas]
     cats = []
     nombres = {"proj": "Project", "phase": "Phase"}
     for g in groups:
@@ -172,6 +174,7 @@ async def main():
         await shot(b, "07_small", dataview(P, status=True), 360, 220)
         await shot(b, "08_big_fit", dataview(plan(1500), status=True), 1100, 620)
         await shot(b, "09_big_nofit", dataview(plan(1500), status=True, objects={"layout": {"fitToFrame": False}}), 1100, 620)
+        await shot(b, "15_one_date", dataview(plan(300), status=True, sin_inicio=lambda f: f["id"] > 20), 1100, 620)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

@@ -252,6 +252,8 @@ export class Visual implements IVisual {
             this.s = readSettings(dv?.metadata?.objects);
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
+            // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
+            if (((options.type ?? 0) & 2) !== 0) this.desplegadoAMano = false;
             this.leer(dv);
             if (this.modelo) this.requestLicense();
             this.draw();
@@ -850,6 +852,12 @@ export class Visual implements IVisual {
         } else {
             const color = this.colorBarra(t!, s);
             const invertida = t!.avisos.includes("finAntesInicio");
+            if (t!.avisos.includes("unaFecha")) {
+                // Solo una fecha: un día con borde discontinuo y sin relleno, para que no parezca una tarea de un día.
+                el("rect", { x: x0, y: cy - barH / 2, width: Math.max(3, x1 - x0), height: barH, fill: "none", stroke: color, "stroke-width": 1.2, "stroke-dasharray": "2 2", class: "tcg-bar" }, gc);
+                this.etiqueta(gc, t!, x0, x1, cy, s, color, bfont, false, 0);
+                return;
+            }
             const yb = cy - barH / 2;
             const w = Math.max(1, x1 - x0);
             const p = t!.progreso;
@@ -987,12 +995,14 @@ export class Visual implements IVisual {
         if (m.cuentas.hitos) partes.push(this.t("UI_NMilestones", "{0} milestones").replace("{0}", String(m.cuentas.hitos)));
         if (s.markLate && nLate) partes.push(this.t("UI_NLate", "{0} late").replace("{0}", String(nLate)));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
+        if (m.cuentas.unaFecha) partes.push(this.t("UI_NOneDate", "{0} with only one date").replace("{0}", String(m.cuentas.unaFecha)));
         if (m.cuentas.finAntesInicio) partes.push(this.t("UI_NReversed", "{0} end before start").replace("{0}", String(m.cuentas.finAntesInicio)));
         if (m.cuentas.progresoMezclado) partes.push(this.t("UI_NMixedPct", "% Complete mixes 0–1 and 0–100 ({0} read as 0–100)").replace("{0}", String(m.cuentas.progresoMezclado)));
         if (m.cuentas.progresoFueraRango) partes.push(this.t("UI_NBadPct", "{0} % out of range").replace("{0}", String(m.cuentas.progresoFueraRango)));
         if (m.cuentas.duplicadas) partes.push(this.t("UI_NDup", "{0} repeated names: add Task ID").replace("{0}", String(m.cuentas.duplicadas)));
         if (m.conHora) partes.push(this.t("UI_Hours", "times ignored (whole days)"));
         if (this.proActive && m.predecesorasNoEncontradas) partes.push(this.t("UI_NHiddenPred", "{0} predecessors not in view").replace("{0}", String(m.predecesorasNoEncontradas)));
+        if (s.fitToFrame && this.desplegadoAMano && desborda) partes.push(this.t("UI_FitPaused", "Fit to frame paused: a group was expanded by hand"));
         if (this.plegadoParaCaber) partes.push(this.plegadoParaCaber === 1 ? this.t("UI_Folded1", "1 group folded to fit")
             : this.t("UI_Folded", "{0} groups folded to fit").replace("{0}", String(this.plegadoParaCaber)));
         F.textContent = partes.join(" · ");
@@ -1249,7 +1259,7 @@ export class Visual implements IVisual {
             const late = t.fin !== null && t.fin < this.corte && t.progreso !== null && t.progreso < 0.9999;
             if (late) items.push({ displayName: "!", value: this.t("UI_Late", "Late: ended {0} days before the status date").replace("{0}", String(this.corte - t.fin!)) });
             const av: Record<string, string> = {
-                sinFechas: this.t("UI_AvNoDates", "No dates"), finAntesInicio: this.t("UI_AvReversed", "End is before start (not swapped)"),
+                sinFechas: this.t("UI_AvNoDates", "No dates"), unaFecha: this.t("UI_AvOneDate", "Only one date: add the missing Start or End"), finAntesInicio: this.t("UI_AvReversed", "End is before start (not swapped)"),
                 progresoFueraRango: this.t("UI_AvBadPct", "% out of range"), progresoMezclado: this.t("UI_AvMixedPct", "Read as 0–100: the column mixes 0–1 and 0–100"), duplicada: this.t("UI_AvDup", "Same name in the same group: add Task ID"),
             };
             for (const a of t.avisos) if (av[a]) items.push({ displayName: "⚠", value: av[a] });
