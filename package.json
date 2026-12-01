@@ -12,7 +12,7 @@
     "package": "pbiviz package",
     "eslint": "npx eslint src",
     "test:fechas": "npm test",
-    "test": "tsc -p tsconfig.test.json && node --test .tmp/test/test/fechas.spec.js .tmp/test/test/modelo.spec.js"
+    "test": "tsc -p tsconfig.test.json && node --test .tmp/test/test/fechas.spec.js .tmp/test/test/modelo.spec.js .tmp/test/test/escala.spec.js"
   },
   "dependencies": {
     "powerbi-visuals-utils-dataviewutils": "^6.1.0",
