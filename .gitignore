@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.tmp/
+_releases/
+webpack.statistics.*.html
+tools/__pycache__/
+*.pbix
+tools/simulador/__pycache__/
+tools/simulador/capturas/

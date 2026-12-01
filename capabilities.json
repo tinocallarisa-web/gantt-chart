@@ -1,0 +1,51 @@
+{
+  "dataRoles": [
+    { "name": "task", "kind": "Grouping", "displayName": "Task" },
+    { "name": "taskId", "kind": "Grouping", "displayName": "Task ID" },
+    { "name": "group", "kind": "Grouping", "displayName": "Group" },
+    { "name": "start", "kind": "Measure", "displayName": "Start" },
+    { "name": "end", "kind": "Measure", "displayName": "End" },
+    { "name": "duration", "kind": "Measure", "displayName": "Duration" },
+    { "name": "progress", "kind": "Measure", "displayName": "% Complete" },
+    { "name": "milestone", "kind": "GroupingOrMeasure", "displayName": "Milestone" },
+    { "name": "predecessors", "kind": "GroupingOrMeasure", "displayName": "Predecessors" },
+    { "name": "dateGroup", "kind": "Grouping", "displayName": "Date as grouping (test)" },
+    { "name": "tooltips", "kind": "Measure", "displayName": "Tooltips" }
+  ],
+  "dataViewMappings": [{
+    "conditions": [{ "task": { "max": 1 }, "taskId": { "max": 1 }, "group": { "max": 3 }, "start": { "max": 1 }, "end": { "max": 1 },
+                     "duration": { "max": 1 }, "progress": { "max": 1 }, "milestone": { "max": 1 }, "predecessors": { "max": 1 },
+                     "dateGroup": { "max": 1 }, "tooltips": { "max": 5 } }],
+    "categorical": {
+      "categories": {
+        "select": [
+          { "bind": { "to": "group" } }, { "bind": { "to": "task" } }, { "bind": { "to": "taskId" } },
+          { "bind": { "to": "milestone" } }, { "bind": { "to": "predecessors" } }, { "bind": { "to": "dateGroup" } }
+        ],
+        "dataReductionAlgorithm": { "window": { "count": 30000 } }
+      },
+      "values": {
+        "select": [
+          { "bind": { "to": "start" } }, { "bind": { "to": "end" } }, { "bind": { "to": "duration" } }, { "bind": { "to": "progress" } },
+          { "bind": { "to": "milestone" } }, { "bind": { "to": "predecessors" } }, { "bind": { "to": "tooltips" } }
+        ]
+      }
+    }
+  }],
+  "drilldown": { "roles": ["group"] },
+  "objects": {
+    "diag": {
+      "displayName": "Diagnostic",
+      "properties": {
+        "clicks": { "displayName": "Saved clicks", "type": { "numeric": true } }
+      }
+    }
+  },
+  "supportsHighlight": true,
+  "supportsLandingPage": true,
+  "supportsEmptyDataView": true,
+  "supportsKeyboardFocus": true,
+  "supportsMultiVisualSelection": true,
+  "suppressDefaultTitle": false,
+  "privileges": []
+}

@@ -1,0 +1,21 @@
+{
+  "visual": {
+    "name": "ganttChartTCViz",
+    "displayName": "Gantt Chart by TCViz",
+    "guid": "ganttChartTCVizF2C5B7FCE8DF448DBC4262775A8E3152",
+    "visualClassName": "Visual",
+    "version": "0.0.1.0",
+    "description": "Gantt chart by TCViz (diagnostic build: shows how Power BI sends the data).",
+    "supportUrl": "https://tinocallarisa-web.github.io/gantt-chart/support.html",
+    "gitHubUrl": "https://github.com/tinocallarisa-web/gantt-chart"
+  },
+  "author": { "name": "TCViz", "email": "support@tcviz.com" },
+  "apiVersion": "5.11.1",
+  "assets": { "icon": "assets/icon.png" },
+  "externalJS": [],
+  "style": "style/visual.less",
+  "capabilities": "capabilities.json",
+  "dependencies": null,
+  "stringResources": ["stringResources/en-US/resources.resjson"],
+  "version": "1.3"
+}
