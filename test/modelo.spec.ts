@@ -65,12 +65,21 @@ test("sin Task ID y nombres repetidos en filas distintas: se ven las dos y se av
 });
 
 test("progreso en 0–100 detectado por columna", () => {
-    assert.equal(escalaDeProgreso([0.4, 55, null]), "0-100");
+    assert.equal(escalaDeProgreso([0.4, 55, null]), "mixta");
+    assert.equal(escalaDeProgreso([1, 55, 0, 100]), "0-100");
     assert.equal(escalaDeProgreso([0.4, 1, null]), "0-1");
     assert.equal(escalaDeProgreso([null, ""]), null);
     const m = construir(plan({ progress: [100, 100, 50, 60, 20] }));
     assert.equal(m.escalaProgreso, "0-100");
     assert.equal(m.tareas[2].progreso, 0.5);
+});
+
+test("progreso con escalas mezcladas (caso real de Desktop): cada valor en la suya y aviso", () => {
+    const m = construir(plan({ progress: [1, 1, 0.4, 55, 0.2] }));
+    assert.equal(m.escalaProgreso, "mixta");
+    assert.deepEqual(m.tareas.map(t => t.progreso), [1, 1, 0.4, 0.55, 0.2]);
+    assert.ok(m.tareas[3].avisos.includes("progresoMezclado"));
+    assert.equal(m.cuentas.progresoMezclado, 1);
 });
 
 test("progreso fuera de rango se marca, no se corrige en silencio", () => {

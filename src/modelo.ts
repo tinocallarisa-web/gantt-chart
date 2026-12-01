@@ -29,7 +29,7 @@ export interface Entrada {
     orden?: "start" | "name" | "model";
 }
 
-export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "conHora" | "duplicada";
+export type CodigoAviso = "sinFechas" | "finAntesInicio" | "progresoFueraRango" | "progresoMezclado" | "conHora" | "duplicada";
 
 export interface Tarea {
     fila: number;                // índice en el DataView (para la selección)
@@ -71,11 +71,11 @@ export interface Modelo {
     tareas: Tarea[];
     enlaces: Enlace[];
     predecesorasNoEncontradas: number;
-    escalaProgreso: "0-1" | "0-100" | null;
+    escalaProgreso: "0-1" | "0-100" | "mixta" | null;
     hayResalte: boolean;
     conHora: boolean;            // alguna fecha trae hora ≠ 00:00 (se trunca al día, con aviso)
     rango: { inicio: Dia; fin: Dia } | null;
-    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; duplicadas: number };
+    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number };
 }
 
 const SEP = "␟";
@@ -105,17 +105,26 @@ export function partirPredecesoras(v: Valor): string[] {
     return String(v).split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
 }
 
-/** Escala de la columna de progreso: si algún valor pasa de 1 (con margen), toda la columna va en 0–100. */
-export function escalaDeProgreso(vals: Valor[] | undefined): "0-1" | "0-100" | null {
+/**
+ * Escala de la columna de progreso.
+ *  - Ningún valor pasa de 1 → 0–1.
+ *  - Alguno pasa de 1 y ninguno es una fracción entre 0 y 1 → 0–100 (toda la columna).
+ *  - Alguno pasa de 1 Y hay fracciones entre 0 y 1 (0,4 junto a 55) → "mixta": cada valor en su escala (> 1 se lee
+ *    sobre 100) y se avisa en la fila y en el pie. Comprobado en Desktop el 01-12: con la regla de columna, el 1
+ *    (= 100 %) de una tarea acabada salía como 1 %.
+ */
+export function escalaDeProgreso(vals: Valor[] | undefined): "0-1" | "0-100" | "mixta" | null {
     if (!vals) return null;
-    let alguno = false;
+    let alguno = false, mayor = false, fraccion = false;
     for (const v of vals) {
         const n = numero(v);
         if (n === null) continue;
         alguno = true;
-        if (n > 1.0001) return "0-100";
+        if (n > 1.0001) mayor = true;
+        else if (n > 0 && n < 1) fraccion = true;
     }
-    return alguno ? "0-1" : null;
+    if (!alguno) return null;
+    return mayor ? (fraccion ? "mixta" : "0-100") : "0-1";
 }
 
 function grupoVacio(clave: string, nombre: string, nivel: number): Grupo {
@@ -217,7 +226,7 @@ export function construir(e: Entrada): Modelo {
     const raiz = grupoVacio("", "", -1);
     const indice = new Map<string, Grupo>();
     const tareas: Tarea[] = [];
-    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, duplicadas: 0 };
+    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, progresoMezclado: 0, duplicadas: 0 };
     let conHora = false;
     const vistas = new Map<string, Tarea>();
 
@@ -247,7 +256,9 @@ export function construir(e: Entrada): Modelo {
         if (e.progress) {
             const n = numero(e.progress[i]);
             if (n !== null) {
-                progreso = escala === "0-100" ? n / 100 : n;
+                const sobre100 = escala === "0-100" || (escala === "mixta" && n > 1.0001);
+                progreso = sobre100 ? n / 100 : n;
+                if (escala === "mixta" && sobre100) { avisos.push("progresoMezclado"); cuentas.progresoMezclado++; }
                 if (progreso < 0 || progreso > 1.0001) { avisos.push("progresoFueraRango"); cuentas.progresoFueraRango++; }
             }
         }

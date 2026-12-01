@@ -600,8 +600,16 @@ export class Visual implements IVisual {
             const a = f.tipo === "g" ? f.g!.inicio : f.t!.inicio, b = f.tipo === "g" ? f.g!.fin : f.t!.fin;
             return a !== null && b !== null && b >= a ? String(duracion(a, b)) : "";
         };
-        const muestra = fecha(this.modelo!.rango?.fin ?? this.corte);
         const anchoTxt = (txt: string, bold = false) => this.medir(txt, px.grid, s.gridFont, bold) + pad * 2;
+        // La fecha más ancha que se va a mostrar (en fuentes proporcionales "01/11" es más estrecho que "04/08").
+        let anchoFecha = 0;
+        const medirFecha = (d: Dia | null) => { if (d !== null) anchoFecha = Math.max(anchoFecha, anchoTxt(fecha(d))); };
+        const vistas = new Set<number>();
+        const recoger = (g: Grupo) => { for (const x of [g.inicio, g.fin]) if (x !== null) vistas.add(x); for (const t of g.tareas) for (const x of [t.inicio, t.fin]) if (x !== null) vistas.add(x); g.grupos.forEach(recoger); };
+        recoger(this.modelo!.raiz);
+        let nMed = 0;
+        for (const d of vistas) { if (nMed++ > 4000) break; medirFecha(d); }
+        anchoFecha = Math.max(anchoFecha, anchoTxt("—"));
         const cols: Columna[] = [];
         // Nombre: el más largo (con sangría), con tope.
         let maxNombre = this.medir(this.nombres.task, px.grid, s.gridFont, s.gridHeaderBold);
@@ -614,8 +622,8 @@ export class Visual implements IVisual {
         const nombreW = Math.ceil(maxNombre + pad * 2 + sangria);
         cols.push({ id: "name", titulo: this.nombres.task, ancho: nombreW, alinear: "start", valor: f => f.tipo === "g" ? f.g!.nombre : f.t!.nombre });
         const extra: Columna[] = [];
-        if (s.showStart) extra.push({ id: "start", titulo: this.nombres.start, ancho: Math.ceil(Math.max(anchoTxt(muestra), anchoTxt(this.nombres.start, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "inicio") });
-        if (s.showEnd) extra.push({ id: "end", titulo: this.nombres.end, ancho: Math.ceil(Math.max(anchoTxt(muestra), anchoTxt(this.nombres.end, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "fin") });
+        if (s.showStart) extra.push({ id: "start", titulo: this.nombres.start, ancho: Math.ceil(Math.max(anchoFecha, anchoTxt(this.nombres.start, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "inicio") });
+        if (s.showEnd) extra.push({ id: "end", titulo: this.nombres.end, ancho: Math.ceil(Math.max(anchoFecha, anchoTxt(this.nombres.end, s.gridHeaderBold))), alinear: "end", valor: f => fechaDe(f, "fin") });
         if (s.showProgress && this.modelo!.escalaProgreso) extra.push({ id: "progress", titulo: "%", ancho: Math.ceil(anchoTxt("100%")), alinear: "end", valor: pctDe });
         if (s.showDuration) extra.push({ id: "duration", titulo: this.t("UI_DurShort", "Days"), ancho: Math.ceil(Math.max(anchoTxt("9999"), anchoTxt(this.t("UI_DurShort", "Days"), s.gridHeaderBold))), alinear: "end", valor: durDe });
         const tope = s.gridWidth > 0 ? W * s.gridWidth / 100 : W * 0.4;
@@ -660,10 +668,14 @@ export class Visual implements IVisual {
         this.subSelectable(g, "timeline", this.t("Obj_timeline", "Time scale"), powerbi.visuals.SubSelectionStylesType.Text);
         el("rect", { x: 0, y: 0, width: this.chartW, height: bandaH * 2, fill: "transparent" }, g);
         const banda = (celdas: typeof e.arriba, y: number, bold: boolean) => {
+            // Un solo formato por banda: el largo si cabe en todas las celdas enteras; si no, el corto ("W9, 10, 11" no).
+            const enteras = celdas.filter(c => c.fin - c.inicio >= 0.9 * Math.max(...celdas.map(k => k.fin - k.inicio)));
+            const largo = enteras.every(c => this.medir(c.texto, px.tl, s.tlFont, bold) + 6 <= e.x(c.fin) - e.x(c.inicio));
             for (const c of celdas) {
                 const x0 = e.x(c.inicio), x1 = e.x(c.fin), w = x1 - x0;
                 el("line", { x1: x1, x2: x1, y1: y, y2: y + bandaH, stroke: line, "stroke-width": 1 }, g);
-                const txt = this.medir(c.texto, px.tl, s.tlFont, bold) + 6 <= w ? c.texto : this.medir(c.textoCorto, px.tl, s.tlFont, bold) + 4 <= w ? c.textoCorto : "";
+                const cand = largo ? c.texto : c.textoCorto;
+                const txt = this.medir(cand, px.tl, s.tlFont, bold) + 4 <= w ? cand : "";
                 if (!txt) continue;
                 const visible = Math.max(0, x0) + 4;
                 const t = el("text", { x: Math.min(visible, x1 - this.medir(txt, px.tl, s.tlFont, bold) - 3), y: y + bandaH * 0.66, fill: ink, "font-size": px.tl, "font-family": font, "font-weight": bold ? 600 : 400 }, g);
@@ -976,6 +988,7 @@ export class Visual implements IVisual {
         if (s.markLate && nLate) partes.push(this.t("UI_NLate", "{0} late").replace("{0}", String(nLate)));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
         if (m.cuentas.finAntesInicio) partes.push(this.t("UI_NReversed", "{0} end before start").replace("{0}", String(m.cuentas.finAntesInicio)));
+        if (m.cuentas.progresoMezclado) partes.push(this.t("UI_NMixedPct", "% Complete mixes 0–1 and 0–100 ({0} read as 0–100)").replace("{0}", String(m.cuentas.progresoMezclado)));
         if (m.cuentas.progresoFueraRango) partes.push(this.t("UI_NBadPct", "{0} % out of range").replace("{0}", String(m.cuentas.progresoFueraRango)));
         if (m.cuentas.duplicadas) partes.push(this.t("UI_NDup", "{0} repeated names: add Task ID").replace("{0}", String(m.cuentas.duplicadas)));
         if (m.conHora) partes.push(this.t("UI_Hours", "times ignored (whole days)"));
@@ -1237,7 +1250,7 @@ export class Visual implements IVisual {
             if (late) items.push({ displayName: "!", value: this.t("UI_Late", "Late: ended {0} days before the status date").replace("{0}", String(this.corte - t.fin!)) });
             const av: Record<string, string> = {
                 sinFechas: this.t("UI_AvNoDates", "No dates"), finAntesInicio: this.t("UI_AvReversed", "End is before start (not swapped)"),
-                progresoFueraRango: this.t("UI_AvBadPct", "% out of range"), duplicada: this.t("UI_AvDup", "Same name in the same group: add Task ID"),
+                progresoFueraRango: this.t("UI_AvBadPct", "% out of range"), progresoMezclado: this.t("UI_AvMixedPct", "Read as 0–100: the column mixes 0–1 and 0–100"), duplicada: this.t("UI_AvDup", "Same name in the same group: add Task ID"),
             };
             for (const a of t.avisos) if (av[a]) items.push({ displayName: "⚠", value: av[a] });
         }
