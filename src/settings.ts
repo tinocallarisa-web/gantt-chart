@@ -95,7 +95,8 @@ export function readSettings(objects: Objects, template?: string): Settings {
     };
     const s: Settings = {
         template: tplName, guide: pick("style", "guide", "guide"),
-        fitToFrame: pick("layout", "fitToFrame", "fitToFrame"), startCollapsed: pick("layout", "startCollapsed", "startCollapsed"), drill: pick("layout", "drill", "drill"),
+        fitToFrame: pick("layout", "fitToFrame", "fitToFrame"), // Valores no numéricos: Power BI devolvía "1"/"2" como número y la opción no cambiaba (Desktop, 02-12-2026).
+        startCollapsed: ((v: unknown) => { const x = String(v); return x === "1" ? "level1" : x === "2" ? "level2" : x; })(pick("layout", "startCollapsed", "startCollapsed")), drill: pick("layout", "drill", "drill"),
         density: pick("layout", "density", "density"), rowLines: pick("layout", "rowLines", "rowLines"), sort: pick("layout", "sort", "sort"),
         unit: pick("timeline", "unit", "unit"), weekStart: pick("timeline", "weekStart", "weekStart"),
         fiscalMonth: Number(pick("timeline", "fiscalMonth", "fiscalMonth")) || 1,

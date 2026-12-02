@@ -71,8 +71,8 @@ OBJETOS = {
     ]),
     "layout": ("Layout", [
         ("fitToFrame", B, "Fit to frame"),
-        ("startCollapsed", E(("none", "Enum_collapse_none", "Expanded"), ("1", "Enum_collapse_1", "Collapsed to level 1"),
-                             ("2", "Enum_collapse_2", "Collapsed to level 2")), "Start"),
+        ("startCollapsed", E(("none", "Enum_collapse_none", "Expanded"), ("level1", "Enum_collapse_1", "Collapsed to level 1"),
+                             ("level2", "Enum_collapse_2", "Collapsed to level 2")), "Start"),
         ("density", E(("compact", "Enum_density_compact", "Compact"), ("normal", "Enum_density_normal", "Normal"),
                       ("relaxed", "Enum_density_relaxed", "Relaxed")), "Row height"),
         ("rowLines", B, "Row lines"),

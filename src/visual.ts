@@ -527,7 +527,7 @@ export class Visual implements IVisual {
             const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
             if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); return; }
         } catch { /* estado viejo o roto: se ignora */ }
-        const n = this.s.startCollapsed === "1" ? 0 : this.s.startCollapsed === "2" ? 1 : -1;
+        const n = this.s.startCollapsed === "level1" ? 0 : this.s.startCollapsed === "level2" ? 1 : -1;
         if (n < 0 || !this.modelo) return;
         const walk = (g: Grupo) => { if (g.nivel === n) this.plegados.add(g.clave); else g.grupos.forEach(walk); };
         this.modelo.raiz.grupos.forEach(walk);
@@ -1904,7 +1904,8 @@ export class Visual implements IVisual {
             ]),
             card("layout", "Layout", [
                 tog("layout", "fitToFrame", "Fit to frame", s.fitToFrame),
-                dd("layout", "startCollapsed", "Start", s.startCollapsed, [["none", "Enum_collapse_none", "Expanded"], ["1", "Enum_collapse_1", "Collapsed to level 1"], ["2", "Enum_collapse_2", "Collapsed to level 2"]]),
+                // Con el drill encendido el plegado lo decide el nivel de drill: «Start» no haría nada, así que no se enseña.
+                ...(s.drill ? [] : [dd("layout", "startCollapsed", "Start", s.startCollapsed, [["none", "Enum_collapse_none", "Expanded"], ["level1", "Enum_collapse_1", "Collapsed to level 1"], ["level2", "Enum_collapse_2", "Collapsed to level 2"]])]),
                 dd("layout", "density", "Row height", s.density, [["compact", "Enum_density_compact", "Compact"], ["normal", "Enum_density_normal", "Normal"], ["relaxed", "Enum_density_relaxed", "Relaxed"]]),
                 dd("layout", "sort", "Order rows by", s.sort, [["start", "Enum_sort_start", "Start date"], ["name", "Enum_sort_name", "Name"], ["model", "Enum_sort_model", "Model order"]]),
                 tog("layout", "rowLines", "Row lines", s.rowLines),

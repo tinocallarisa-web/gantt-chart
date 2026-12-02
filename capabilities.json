@@ -380,12 +380,12 @@
                 "displayNameKey": "Enum_collapse_none"
               },
               {
-                "value": "1",
+                "value": "level1",
                 "displayName": "Collapsed to level 1",
                 "displayNameKey": "Enum_collapse_1"
               },
               {
-                "value": "2",
+                "value": "level2",
                 "displayName": "Collapsed to level 2",
                 "displayNameKey": "Enum_collapse_2"
               }
