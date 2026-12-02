@@ -197,17 +197,23 @@ ESTADO = "() => [document.querySelector('.tcg-foot').textContent, [...document.q
 async def ficha(b, L):
     """Imágenes de la ficha (10_ficha_*): tamaño de informe, dpr 3, fecha de estado fija (rechazo 100.3.2.2 del Treemap)."""
     C = date(2026, 12, 2)
-    dv = lambda **k: dataview(L, corte=C, **k)
-    await shot(b, "10_ficha_central", dv(deps=True, baseline=True), 660, 400, dpr=3, limpio=True)
+    # Texto más grande (opción del panel) para que se lea a 1366x768 dentro de la plantilla (rechazo 100.3.2.2 del Treemap).
+    GRANDE = {o: {"fontSize": 12} for o in ("grid", "bars", "timeline", "footer", "legend")}
+    def dv(objects=None, **k):
+        o = {kk: dict(vv) for kk, vv in GRANDE.items()}
+        for kk, vv in (objects or {}).items():
+            o[kk] = {**o.get(kk, {}), **vv}
+        return dataview(L, corte=C, objects=o, **k)
+    await shot(b, "10_ficha_central", dv(baseline=True, objects={"grid": {"showStart": False}}), 800, 300, dpr=3, limpio=True)
     await shot(b, "10_ficha_free", dv(), 560, 340, dpr=3, limpio=True)
     await shot(b, "10_ficha_pro", dv(deps=True, baseline=True), 560, 340, dpr=3, limpio=True)
     await shot(b, "10_ficha_plan", dv(baseline=True, objects={"baseline": {"slipColumn": True}}), 660, 400, dpr=3, limpio=True)
     await shot(b, "10_ficha_critical", dv(deps=True), 660, 400, dpr=3, limpio=True)
     await shot(b, "10_ficha_fit", dv(baseline=True), 660, 300, dpr=3, limpio=True)
-    for t, (w, h) in {"l": (560, 330), "m": (360, 215), "s": (240, 140)}.items():
+    for t, (w, h) in {"l": (560, 330), "m": (360, 215), "s": (260, 180)}.items():
         await shot(b, "10_ficha_size_" + t, dv(baseline=True), w, h, dpr=3, limpio=True)
     for st in ("boardroom", "ledger", "aurora"):
-        await shot(b, "10_ficha_style_" + st, dv(deps=True, baseline=True, objects={"style": {"template": st}, "grid": {"show": False}}), 320, 450, dpr=3, limpio=True)
+        await shot(b, "10_ficha_style_" + st, dv(deps=True, baseline=True, objects={"style": {"template": st}, "grid": {"show": False}}), 250, 360, dpr=3, limpio=True)
 
 
 async def main():
