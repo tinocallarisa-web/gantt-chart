@@ -160,6 +160,9 @@ async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None):
     print(f"  {name:30s} {W}x{H}  eventos {ev}  {'ERRORES: ' + '; '.join(errs[:3]) if errs else ''}")
 
 
+ESTADO = "() => [document.querySelector('.tcg-foot').textContent, [...document.querySelectorAll('.tcg-rows g[data-k]')].filter(g => g.getAttribute('data-k').startsWith('t:')).length]"
+
+
 async def main():
     os.makedirs(OUT, exist_ok=True)
     P = plan()
@@ -183,6 +186,16 @@ async def main():
         async def plegar(pg):
             await pg.click("rect.tcg-chev-hit")
         await shot(b, "13_toggle", dataview(P, status=True), 900, 520, accion=plegar)
+        async def abrir_plegado_por_fit(pg):
+            # Un grupo que plegó Fit to frame tiene que abrirse al primer clic (fallo de Desktop, 02-12-2026).
+            antes = await pg.evaluate(ESTADO)
+            hit = await pg.evaluate("""() => { const hs = [...document.querySelectorAll('rect.tcg-chev-hit')];
+                const h = hs.find(r => r.closest('g[data-k]').getAttribute('aria-expanded') === 'false'); return h ? h.getAttribute('data-chev') : null; }""")
+            await pg.click(f"rect.tcg-chev-hit[data-chev='{hit}']")
+            await pg.wait_for_timeout(200)
+            despues = await pg.evaluate(ESTADO)
+            print("    abrir", hit, "| antes", antes, "| después", despues)
+        await shot(b, "16_open_fit", dataview(plan(300), status=True), 1100, 620, accion=abrir_plegado_por_fit)
         await shot(b, "14_tooltip", dataview(P, status=True), 900, 520,
                    accion=lambda pg: pg.hover("g[data-k^='t:'] rect.tcg-hit"))
         await b.close()

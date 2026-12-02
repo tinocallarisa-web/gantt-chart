@@ -124,6 +124,10 @@ export class Visual implements IVisual {
     private plegados = new Set<string>();
     private plegadosBase = "";
     private desplegadoAMano = false;
+    /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
+    private plegadosVista = new Set<string>();
+    /** Plegados que puso Fit y se fijaron al abrir un grupo a mano: Fit los recupera cuando cambian los datos. */
+    private plegadosDeFit = new Set<string>();
     private plegadoParaCaber = 0;
     private filas: Fila[] = [];
     private rowH = 24;
@@ -253,7 +257,11 @@ export class Visual implements IVisual {
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
-            if (((options.type ?? 0) & 2) !== 0) this.desplegadoAMano = false;
+            if (((options.type ?? 0) & 2) !== 0) {
+                this.desplegadoAMano = false;
+                this.plegadosDeFit.forEach(k => this.plegados.delete(k));
+                this.plegadosDeFit.clear();
+            }
             this.leer(dv);
             if (this.modelo) this.requestLicense();
             this.draw();
@@ -414,6 +422,7 @@ export class Visual implements IVisual {
         if (base === this.plegadosBase) return;
         this.plegadosBase = base;
         this.plegados.clear();
+        this.plegadosDeFit.clear();
         this.desplegadoAMano = false;
         try {
             const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
@@ -446,7 +455,14 @@ export class Visual implements IVisual {
     }
 
     private toggle(clave: string): void {
-        if (this.plegados.has(clave)) { this.plegados.delete(clave); this.desplegadoAMano = true; } else this.plegados.add(clave);
+        if (this.plegados.has(clave) || this.plegadosVista.has(clave)) {
+            // Abrir un grupo que plegó Fit to frame: se fijan como propios los demás plegados de la vista para que no salte nada.
+            this.plegadosVista.forEach(k => { if (!this.plegados.has(k)) this.plegadosDeFit.add(k); });
+            this.plegados = new Set(this.plegadosVista);
+            this.plegadosDeFit.delete(clave);
+            this.plegados.delete(clave);
+            this.desplegadoAMano = true;
+        } else this.plegados.add(clave);
         this.focusKey = "g:" + clave;
         this.layoutYPintar();
         // Solo el autor guarda el plegado (en lectura dura la sesión: comprobado). Con retardo, como Org Chart.
@@ -546,6 +562,7 @@ export class Visual implements IVisual {
         }
         this.rowH = rowH;
         this.filas = filas;
+        this.plegadosVista = plegados;
 
         // Rejilla izquierda
         this.columnas = this.calcularColumnas(W, s);
@@ -786,7 +803,7 @@ export class Visual implements IVisual {
         const esG = f.tipo === "g";
         const g = f.g, t = f.t;
         const nombre = esG ? g!.nombre : t!.nombre;
-        if (esG) row.setAttribute("aria-expanded", String(!this.plegados.has(g!.clave) && !this.filas[i + 1]?.key.startsWith("g:" + g!.clave) ? !this.plegados.has(g!.clave) : true));
+        if (esG) row.setAttribute("aria-expanded", String(!this.plegadosVista.has(g!.clave)));
 
         // Rejilla
         if (this.columnas.length) {
@@ -876,12 +893,7 @@ export class Visual implements IVisual {
 
     /** ¿El grupo sale plegado ahora por "Fit to frame" (no por el usuario)? */
     private plegadoEnVista(clave: string): boolean {
-        if (this.plegados.has(clave)) return false;
-        const i = this.filas.findIndex(f => f.key === "g:" + clave);
-        if (i < 0) return false;
-        const sig = this.filas[i + 1];
-        const g = this.filas[i].g!;
-        return !sig || sig.nivel <= g.nivel;
+        return !this.plegados.has(clave) && this.plegadosVista.has(clave);
     }
 
     private chevron(cx: number, cy: number, r: number, abierto: boolean): string {
@@ -982,7 +994,9 @@ export class Visual implements IVisual {
         this.guideLine.style.display = s.exportGuide && this.isEditing() && desborda ? "" : "none";
         if (this.guideLine.style.display === "") {
             this.guideLine.style.bottom = footH + "px";
-            this.guideLine.textContent = this.t("UI_ExportGuide", "Rows below this line won't appear in PowerPoint or PDF. Turn on Fit to frame.");
+            this.guideLine.textContent = s.fitToFrame
+                ? this.t("UI_ExportGuidePaused", "Rows below this line won't appear in PowerPoint or PDF. Collapse groups to fit.")
+                : this.t("UI_ExportGuide", "Rows below this line won't appear in PowerPoint or PDF. Turn on Fit to frame.");
             this.guideLine.style.fontSize = Math.max(px.min, px.foot) + "px";
         }
         if (!s.footer) return;
@@ -1208,7 +1222,7 @@ export class Visual implements IVisual {
             case "End": ir(this.filas.length - 1); break;
             case "PageDown": ir(i + Math.max(1, Math.floor(this.bodyH / this.rowH) - 1)); break;
             case "PageUp": ir(i - Math.max(1, Math.floor(this.bodyH / this.rowH) - 1)); break;
-            case "ArrowRight": if (f.tipo === "g" && (this.plegados.has(f.g!.clave))) this.toggle(f.g!.clave); else ir(i + 1); break;
+            case "ArrowRight": if (f.tipo === "g" && (this.plegados.has(f.g!.clave) || this.plegadoEnVista(f.g!.clave))) this.toggle(f.g!.clave); else ir(i + 1); break;
             case "ArrowLeft":
                 if (f.tipo === "g" && !this.plegados.has(f.g!.clave) && !this.plegadoEnVista(f.g!.clave)) this.toggle(f.g!.clave);
                 else { for (let j = i - 1; j >= 0; j--) if (this.filas[j].tipo === "g" && this.filas[j].nivel < f.nivel) { ir(j); break; } }
