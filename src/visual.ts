@@ -270,6 +270,7 @@ export class Visual implements IVisual {
             this.s = readSettings(dv?.metadata?.objects);
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
+            this.sincronizarDrill(dv);
             this.leer(dv);
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
             // Solo si cambian las tareas: guardar el plegado (persistProperties) también llega como update de datos,
@@ -289,6 +290,19 @@ export class Visual implements IVisual {
             this.events.renderingFailed(options, String(e));
             console.error("[Gantt]", e);
         }
+    }
+
+    /**
+     * Drill de Power BI sobre Group, apagado por defecto (canDisableDrill): con él apagado llegan todos los niveles y el
+     * árbol se pliega por su cuenta. Encendido desde Layout, Power BI da sus botones de profundizar y manda los niveles
+     * que el usuario abra; los resúmenes se siguen calculando desde las tareas, así que no salen totales falsos.
+     */
+    private sincronizarDrill(dv: DataView | undefined): void {
+        const host = this.host as any;
+        if (typeof host.setCanDrill !== "function" || !dv) return;
+        const apagado = (dv.metadata as any)?.dataRoles?.isDrillDisabled;
+        if (typeof apagado !== "boolean") return;
+        if (this.s.drill === apagado) host.setCanDrill(this.s.drill);   // quiere drill y está apagado, o al revés
     }
 
     // ── Pro ───────────────────────────────────────────────────────────────────
@@ -1662,6 +1676,7 @@ export class Visual implements IVisual {
                 dd("layout", "density", "Row height", s.density, [["compact", "Enum_density_compact", "Compact"], ["normal", "Enum_density_normal", "Normal"], ["relaxed", "Enum_density_relaxed", "Relaxed"]]),
                 dd("layout", "sort", "Order rows by", s.sort, [["start", "Enum_sort_start", "Start date"], ["name", "Enum_sort_name", "Name"], ["model", "Enum_sort_model", "Model order"]]),
                 tog("layout", "rowLines", "Row lines", s.rowLines),
+                tog("layout", "drill", "Drilldown in Group", s.drill),
             ]),
             card("timeline", "Time scale", [
                 dd("timeline", "unit", "Unit", s.unit, [["auto", "Enum_unit_auto", "Automatic"], ["day", "Enum_unit_day", "Day"], ["week", "Enum_unit_week", "Week"], ["month", "Enum_unit_month", "Month"], ["quarter", "Enum_unit_quarter", "Quarter"], ["year", "Enum_unit_year", "Year"]]),

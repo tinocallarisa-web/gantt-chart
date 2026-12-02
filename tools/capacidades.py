@@ -75,6 +75,7 @@ OBJETOS = {
         ("density", E(("compact", "Enum_density_compact", "Compact"), ("normal", "Enum_density_normal", "Normal"),
                       ("relaxed", "Enum_density_relaxed", "Relaxed")), "Row height"),
         ("rowLines", B, "Row lines"),
+        ("drill", B, "Drilldown in Group"),
         ("sort", E(("start", "Enum_sort_start", "Start date"), ("name", "Enum_sort_name", "Name"),
                    ("model", "Enum_sort_model", "Model order")), "Order rows by"),
     ]),
@@ -211,6 +212,10 @@ def construir():
         "objects": objetos,
         "tooltips": {"supportedTypes": {"default": True, "canvas": True}, "roles": ["tooltips"]},
         "sorting": {"default": {}},
+        # Drill sobre Group APAGADO por defecto (canDisableDrill): así llegan todos los niveles a la vez para el árbol.
+        # El usuario lo enciende en Layout → setCanDrill(true) y tiene los botones de profundizar de Power BI.
+        # Doc: learn.microsoft.com/power-bi/developer/visuals/dynamic-drill-down (API ≥ 5.7).
+        "drilldown": {"roles": ["group"], "canDisableDrill": {"disabledByDefault": True}},
         "supportsHighlight": True,
         "supportsLandingPage": True,
         "supportsEmptyDataView": True,
