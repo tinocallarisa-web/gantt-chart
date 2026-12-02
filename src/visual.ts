@@ -15,7 +15,7 @@ import {
     SubSelectableObjectNameAttribute, SubSelectableTypeAttribute,
 } from "powerbi-visuals-utils-onobjectutils";
 import { createProWatermark, renderProWatermark } from "./comun/watermark";
-import { fontStack, formatterFor } from "./comun/tipografia";
+import { FONT_STACK, fontStack, formatterFor } from "./comun/tipografia";
 import { Dia, duracion, hoy, aDia } from "./fechas";
 import { construir, vencidas, avanceFrentePlan, Entrada, Grupo, Modelo, Tarea } from "./modelo";
 import { construirEscala, finesDeSemana, textoFecha, Escala, Unidad } from "./escala";
@@ -730,11 +730,13 @@ export class Visual implements IVisual {
         this.pintarPie(W, footH, s);
     }
 
-    private medir(txt: string, size: number, font: string, bold = false): number {
+    /** Ancho de un texto; `px` ya viene convertido (tamanos() pasa los pt del panel por ptToPx). */
+    private medir(txt: string, px: number, font: string, bold = false): number {
         if (!this.measureCtx) this.measureCtx = document.createElement("canvas").getContext("2d");
         const ctx = this.measureCtx;
-        if (!ctx) return txt.length * size * 0.55;
-        ctx.font = `${bold ? "600 " : ""}${size}px ${fontStack(font)}`;
+        if (!ctx) return txt.length * px * 0.55;
+        // tipografia: px (tamanos() ya convirtió los pt del panel con ptToPx)
+        ctx.font = (bold ? "600 " : "400 ") + px + "px " + fontStack(font);
         return ctx.measureText(txt).width;
     }
 
@@ -1909,7 +1911,7 @@ export class Visual implements IVisual {
         const name = (obj: string, prop: string, fb: string) => T(`Prop_${obj}_${prop}`, fb);
         const num = (obj: string, prop: string, fb: string, v: number) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.NumUpDown, properties: { descriptor: d(obj, prop), value: v } } });
         const tog = (obj: string, prop: string, fb: string, v: boolean) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.ToggleSwitch, properties: { descriptor: d(obj, prop), value: v } } });
-        const font = (obj: string, v: string) => ({ uid: `${obj}_fontFamily`, displayName: name(obj, "fontFamily", "Font"), control: { type: powerbi.visuals.FormattingComponent.FontPicker, properties: { descriptor: d(obj, "fontFamily"), value: v || "Segoe UI" } } });
+        const font = (obj: string, v: string) => ({ uid: `${obj}_fontFamily`, displayName: name(obj, "fontFamily", "Font"), control: { type: powerbi.visuals.FormattingComponent.FontPicker, properties: { descriptor: d(obj, "fontFamily"), value: v || FONT_STACK } } });
         const col = (obj: string, prop: string, fb: string, v: string) => ({ uid: `${obj}_${prop}`, displayName: name(obj, prop, fb), control: { type: powerbi.visuals.FormattingComponent.ColorPicker, properties: { descriptor: d(obj, prop), value: { value: v || "" } } } });
         const dd = (obj: string, prop: string, fb: string, v: string, items: [string, string, string][]) => {
             const list = items.map(([value, key, f]) => ({ value, displayName: T(key, f) }));
