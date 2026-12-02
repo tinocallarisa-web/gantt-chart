@@ -512,7 +512,10 @@ export class Visual implements IVisual {
     private initPlegados(): void {
         // Con drill: cada nivel que manda Power BI llega con sus tareas plegadas (Project → profundizar → Phase → abrir →
         // Task), y se rehace en cada cambio de datos (profundizar o subir de nivel).
-        const base = this.drillActivo ? "drill|" + this.firma + "|" + this.s.sort : this.s.startCollapsed + "|" + this.s.sort;
+        // En drill, cambiar de nivel no cambia las tareas (mismas filas): la huella lleva también qué campos de grupo llegan,
+        // o «ir al siguiente nivel» no replegaba las fases nuevas (Desktop, 02-12-2026).
+        const base = this.drillActivo ? "drill|" + this.nombres.groups.join("›") + "|" + this.firma + "|" + this.s.sort
+            : this.s.startCollapsed + "|" + this.s.sort;
         if (base === this.plegadosBase) return;
         this.plegadosBase = base;
         this.plegados.clear();
