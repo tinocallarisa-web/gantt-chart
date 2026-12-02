@@ -13,6 +13,8 @@
   "Role_duration_Desc": "Calendar days, used when End is empty.",
   "Role_progress": "% Complete",
   "Role_progress_Desc": "0–1 or 0–100, detected per column.",
+  "Role_work": "Work",
+  "Role_work_Desc": "Effort of each task (hours, person-days…). Weights the % of groups and the work behind plan. Empty = weighted by duration.",
   "Role_milestone": "Milestone",
   "Role_milestone_Desc": "Any value except empty, 0, No or False marks the row as a milestone.",
   "Role_legend": "Legend",

@@ -111,9 +111,9 @@ def latas():
     ws = openpyxl.load_workbook(ruta).active
     filas = []
     for r in ws.iter_rows(min_row=2, values_only=True):
-        proj, phase, tid, task, s_, e_, prog, ms, pred, owner, bs, be = r
+        proj, phase, tid, task, s_, e_, prog, ms, pred, owner, bs, be, work = r
         filas.append({"id": tid, "proj": proj, "phase": phase, "task": task, "start": s_.date(), "end": e_.date(), "prog": prog,
-                      "ms": "TRUE" if ms else None, "pred": pred, "owner": owner, "bstart": bs.date(), "bend": be.date()})
+                      "ms": "TRUE" if ms else None, "pred": pred, "owner": owner, "bstart": bs.date(), "bend": be.date(), "work": work})
     random.shuffle(filas)
     return filas
 
@@ -125,7 +125,7 @@ def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     return {"source": src, "values": vals}
 
 
-def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False):
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False, work=False):
     D = lambda x: {"__d": x.isoformat()} if x is not None else None
     if sin_inicio:
         filas = [dict(f, start=None) if sin_inicio(f) else f for f in filas]
@@ -143,6 +143,8 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
     vals = [col("First Start", "Min(Plan.Start)", "start", [D(f["start"]) for f in filas], "D", True, True),
             col("First End", "Min(Plan.End)", "end", [D(f["end"]) for f in filas], "D", True, True),
             col("Sum of Progress", "Sum(Plan.Progress)", "progress", [f["prog"] for f in filas], "0%", True)]
+    if work:
+        vals.append(col("Sum of Work (h)", "Sum(Plan.Work (h))", "work", [f.get("work") for f in filas], "0", True))
     if baseline:
         vals.append(col("First Baseline Start", "Min(Plan.Baseline Start)", "baselineStart", [D(f["bstart"]) for f in filas], "D", True, True))
         vals.append(col("First Baseline End", "Min(Plan.Baseline End)", "baselineEnd", [D(f["bend"]) for f in filas], "D", True, True))
@@ -206,6 +208,7 @@ async def main():
             tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
             print("    tooltip grupo:", " | ".join(tip))
         await shot(b, "21_baseline_ledger", dataview(L, legend=True, deps=True, baseline=True, objects={"style": {"template": "ledger"}}), 1100, 620, accion=tip_grupo)
+        await shot(b, "22_work", dataview(L, deps=True, baseline=True, work=True), 1100, 620, accion=tip_grupo)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

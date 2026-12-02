@@ -246,3 +246,24 @@ test("hecho frente a lo que el plan esperaba a la fecha de corte (ponderado por 
     assert.equal(avanceFrentePlan(m.tareas[1], dia(2027, 4, 6)), null);
     assert.equal(Math.round(avanceFrentePlan(grupo(m, "P"), dia(2027, 5, 1))!.esperado * 100), 100);
 });
+
+test("Work pondera el progreso del grupo y el avance frente al plan; sin Work, la duración", () => {
+    // Dos tareas de 10 días al 100 % y al 0 %: por duración el grupo va al 50 %; con 30 h frente a 10 h, al 75 %.
+    const base: Entrada = { filas: 2, task: ["A", "B"], taskId: [1, 2], grupos: [["P", "P"]],
+        start: [D(2027, 4, 1), D(2027, 4, 1)], end: [D(2027, 4, 10), D(2027, 4, 10)], progress: [1, 0],
+        planStart: [D(2027, 4, 1), D(2027, 4, 1)], planEnd: [D(2027, 4, 10), D(2027, 4, 10)] };
+    const porDur = construir(base);
+    assert.equal(porDur.ponderacion, "duration");
+    assert.equal(Math.round(grupo(porDur, "P").progreso! * 100), 50);
+    const porWork = construir({ ...base, work: [30, 10] });
+    assert.equal(porWork.ponderacion, "work");
+    assert.equal(Math.round(grupo(porWork, "P").progreso! * 100), 75);
+    const av = avanceFrentePlan(grupo(porWork, "P"), dia(2027, 4, 6))!;
+    assert.equal(av.peso, 40);                                // unidades del campo Work
+    assert.equal(Math.round(av.hecho * av.peso), 30);
+    assert.equal(Math.round(av.esperado * av.peso), 20);      // a mitad de plan: la mitad de 40 h
+    // Una fila sin Work con el campo puesto: pesa 0 y se cuenta (no entra en silencio con su duración)
+    const sinUno = construir({ ...base, work: [30, null] });
+    assert.equal(sinUno.cuentas.sinEsfuerzo, 1);
+    assert.equal(Math.round(grupo(sinUno, "P").progreso! * 100), 100);
+});

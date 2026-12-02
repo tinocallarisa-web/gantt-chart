@@ -7,6 +7,7 @@ Septiembre 2026 → junio 2027: a fecha de hoy (02-12-2026) hay fases cerradas, 
 - Las fechas salen de las dependencias (fin → inicio), con días naturales y fin incluido, como las lee el visual.
 - Plan (Baseline) = calendario aprobado; real = plan con los retrasos que pasan en un proyecto así
   (el permiso municipal llega tarde y empuja todo lo que va detrás).
+- Work (h): esfuerzo de nuestro equipo; pondera el % de las fases (sin él, se pondera por duración).
 - Progress en 0–1. Milestone = TRUE solo en los hitos. Predecessors = TaskID separados por coma.
 
 Uso:  python tools/datos_ejemplo.py [ruta.xlsx]   (por defecto C:\\tcviz\\test_visuales\\Gantt\\Gantt_Canning_Line.xlsx)
@@ -61,6 +62,15 @@ T = [
 VENCIDAS = {"T18": 0.9}
 
 
+# Esfuerzo de NUESTRO equipo en horas (no del proveedor): lo que fabrica un tercero pesa poco aunque dure mucho, y una
+# instalación corta con cuatro personas pesa mucho. Es lo que separa "ponderado por Work" de "ponderado por duración".
+WORK_H = {
+    "T01": 60, "T04": 120, "T05": 80, "T06": 100, "T07": 24, "T09": 40, "T10": 60, "T11": 8, "T12": 8,
+    "T13": 30, "T14": 40, "T16": 320, "T17": 160, "T18": 240, "T19": 120, "T21": 640, "T22": 360, "T23": 280,
+    "T24": 80, "T25": 120, "T26": 120, "T27": 64, "T28": 96, "T30": 240, "T31": 96, "T32": 80, "T33": 72,
+}
+
+
 def calendario(retrasos: bool):
     ini, fin = {}, {}
     for tid, _f, _n, dias, preds, _r, retraso, hito in T:
@@ -99,19 +109,19 @@ def main(ruta):
     ws = wb.active
     ws.title = "Tasks"
     cab = ["Project", "Phase", "TaskID", "Task", "Start", "End", "Progress", "Milestone", "Predecessors",
-           "Owner", "Baseline Start", "Baseline End"]
+           "Owner", "Baseline Start", "Baseline End", "Work (h)"]
     ws.append(cab)
     for c in ws[1]:
         c.font = Font(bold=True)
     for tid, fase, nombre, _d, preds, resp, _r, hito in T:
         ws.append(["Canning line Girona", fase, tid, nombre, ri[tid], rf[tid], progreso(tid, ri[tid], rf[tid]),
-                   True if hito else None, ", ".join(preds) or None, resp, bi[tid], bf[tid]])
+                   True if hito else None, ", ".join(preds) or None, resp, bi[tid], bf[tid], WORK_H.get(tid)])
     for col in (5, 6, 11, 12):
         for fila in ws.iter_rows(min_row=2, min_col=col, max_col=col):
             fila[0].number_format = "yyyy-mm-dd"
     for fila in ws.iter_rows(min_row=2, min_col=7, max_col=7):
         fila[0].number_format = "0%"
-    for i, ancho in enumerate([20, 16, 8, 34, 12, 12, 9, 10, 14, 13, 14, 14], start=1):
+    for i, ancho in enumerate([20, 16, 8, 34, 12, 12, 9, 10, 14, 13, 14, 14, 9], start=1):
         ws.column_dimensions[get_column_letter(i)].width = ancho
     ws.auto_filter.ref = ws.dimensions
     ws.freeze_panes = "A2"

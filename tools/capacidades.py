@@ -22,6 +22,7 @@ ROLES = [
     ("end", "Measure", "End", "End date, inclusive: a task that starts and ends on the same day lasts 1 day."),
     ("duration", "Measure", "Duration (days)", "Calendar days, used when End is empty."),
     ("progress", "Measure", "% Complete", "0–1 or 0–100, detected per column."),
+    ("work", "Measure", "Work", "Effort of each task (hours, person-days…). Weights the % of groups and the work behind plan. Empty = weighted by duration."),
     ("milestone", "GroupingOrMeasure", "Milestone", "Any value except empty, 0, No or False marks the row as a milestone."),
     ("legend", "Grouping", "Legend", "Colors the bars by category."),
     ("resource", "Grouping", "Resource", "Text shown next to the bar (owner, team)."),
@@ -32,7 +33,7 @@ ROLES = [
     ("gridColumns", "Measure", "Grid columns (Pro)", "Up to 3 measures as extra columns in the grid."),
     ("tooltips", "Measure", "Tooltips", "Extra values in the tooltip."),
 ]
-MAX = {"task": 1, "taskId": 1, "group": 3, "start": 1, "end": 1, "duration": 1, "progress": 1, "milestone": 1,
+MAX = {"task": 1, "taskId": 1, "group": 3, "start": 1, "end": 1, "duration": 1, "progress": 1, "work": 1, "milestone": 1,
        "legend": 1, "resource": 1, "statusDate": 1, "predecessors": 1, "baselineStart": 1, "baselineEnd": 1,
        "gridColumns": 3, "tooltips": 10}
 def enlazar(r):
@@ -40,7 +41,7 @@ def enlazar(r):
 
 
 CATEGORIAS = ["group", "task", "taskId", "milestone", "legend", "resource", "predecessors"]
-VALORES = ["start", "end", "duration", "progress", "milestone", "statusDate", "baselineStart", "baselineEnd",
+VALORES = ["start", "end", "duration", "progress", "work", "milestone", "statusDate", "baselineStart", "baselineEnd",
            "gridColumns", "tooltips"]
 
 B = {"bool": True}

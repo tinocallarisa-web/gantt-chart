@@ -57,6 +57,14 @@
       "descriptionKey": "Role_progress_Desc"
     },
     {
+      "name": "work",
+      "kind": "Measure",
+      "displayName": "Work",
+      "displayNameKey": "Role_work",
+      "description": "Effort of each task (hours, person-days…). Weights the % of groups and the work behind plan. Empty = weighted by duration.",
+      "descriptionKey": "Role_work_Desc"
+    },
+    {
       "name": "milestone",
       "kind": "GroupingOrMeasure",
       "displayName": "Milestone",
@@ -154,6 +162,9 @@
           "progress": {
             "max": 1
           },
+          "work": {
+            "max": 1
+          },
           "milestone": {
             "max": 1
           },
@@ -248,6 +259,11 @@
             {
               "bind": {
                 "to": "progress"
+              }
+            },
+            {
+              "bind": {
+                "to": "work"
               }
             },
             {

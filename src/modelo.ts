@@ -21,6 +21,8 @@ export interface Entrada {
     end?: Valor[];
     duration?: Valor[];
     progress?: Valor[];
+    /** Esfuerzo (horas, persona-días…): si está, pondera el progreso de los grupos y el trabajo frente al plan. */
+    work?: Valor[];
     milestone?: Valor[];
     predecessors?: Valor[];
     /** Plan aprobado (Baseline start / end): se compara con Start/End reales. */
@@ -49,6 +51,8 @@ export interface Tarea {
     avisos: CodigoAviso[];
     planInicio: Dia | null;
     planFin: Dia | null;
+    /** Peso en los resúmenes: el esfuerzo si hay campo Work (0 si la fila no lo trae), si no la duración real. */
+    peso: number;
     /** Días de retraso del fin frente al plan (+ tarde, − antes); null sin fin real o sin plan. */
     desvio: number | null;
 }
@@ -87,10 +91,12 @@ export interface Modelo {
     rango: { inicio: Dia; fin: Dia } | null;
     /** Hay alguna fecha de plan. El rango del plan va aparte: sin Pro no debe ensanchar la escala. */
     hayPlan: boolean;
+    /** Con qué se ponderan los resúmenes. */
+    ponderacion: "work" | "duration";
     rangoPlan: { inicio: Dia; fin: Dia } | null;
     /** Tareas e hitos sin terminar cuyo fin va detrás del plan. */
     trasPlan: number;
-    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number; unaFecha: number };
+    cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number; unaFecha: number; sinEsfuerzo: number };
 }
 
 const SEP = "␟";
@@ -199,7 +205,7 @@ function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
         if (valida) abarcar(t.inicio, t.fin);
         else abarcar(t.inicio, t.fin);  // una fecha sola o fin<inicio: amplía el rango igualmente (se ve)
         if (valida && t.progreso !== null) {
-            const d = duracion(t.inicio as Dia, t.fin as Dia);
+            const d = t.peso;
             peso += d;
             hecho += d * Math.min(1, Math.max(0, t.progreso));
         }
@@ -254,7 +260,7 @@ export function construir(e: Entrada): Modelo {
     const raiz = grupoVacio("", "", -1);
     const indice = new Map<string, Grupo>();
     const tareas: Tarea[] = [];
-    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, progresoMezclado: 0, duplicadas: 0, unaFecha: 0 };
+    const cuentas = { tareas: 0, hitos: 0, sinFechas: 0, finAntesInicio: 0, progresoFueraRango: 0, progresoMezclado: 0, duplicadas: 0, unaFecha: 0, sinEsfuerzo: 0 };
     let conHora = false;
     const vistas = new Map<string, Tarea>();
 
@@ -300,13 +306,19 @@ export function construir(e: Entrada): Modelo {
         if (hito && planInicio === null) planInicio = planFin;
         if (hito && planFin === null) planFin = planInicio;
         const desvio = fin !== null && planFin !== null ? fin - planFin : null;
+        let peso = inicio !== null && fin !== null && fin >= inicio ? duracion(inicio, fin) : 0;
+        if (e.work) {
+            const w = numero(e.work[i]);
+            peso = w !== null && w > 0 ? w : 0;
+            if (!hito && (w === null || w < 0)) cuentas.sinEsfuerzo++;
+        }
 
         const clave = id !== null ? `id${SEP}${id}` : `r${SEP}${ruta.join(SEP)}${SEP}${nombre}`;
         const t: Tarea = {
             fila: i, clave, id, nombre, ruta, inicio, fin, progreso, hito,
             predecesoras: e.predecessors ? partirPredecesoras(e.predecessors[i]) : [],
             resaltada: hayResalte && e.resalte![i] !== null && e.resalte![i] !== undefined,
-            avisos, planInicio, planFin, desvio,
+            avisos, planInicio, planFin, desvio, peso,
         };
         const previa = vistas.get(clave);
         if (previa) {
@@ -365,7 +377,7 @@ export function construir(e: Entrada): Modelo {
     return {
         raiz, tareas, enlaces, predecesorasNoEncontradas: noEncontradas, escalaProgreso: escala, hayResalte, conHora,
         rango: raiz.inicio !== null && raiz.fin !== null ? { inicio: raiz.inicio, fin: raiz.fin } : null,
-        hayPlan, trasPlan,
+        hayPlan, trasPlan, ponderacion: e.work ? "work" : "duration",
         rangoPlan: raiz.planInicio !== null && raiz.planFin !== null ? { inicio: raiz.planInicio, fin: raiz.planFin } : null,
         cuentas,
     };
@@ -379,15 +391,15 @@ export function vencidas(m: Modelo, corte: Dia): Tarea[] {
 
 /**
  * Trabajo hecho frente al que el plan esperaba hecho en la fecha de corte, en el subárbol de un grupo (o una tarea).
- * Mismo peso que el progreso del grupo (duración real) y solo tareas con plan y con progreso, para comparar lo mismo.
+ * Mismo peso que el progreso del grupo (esfuerzo o duración real) y solo tareas con plan y con progreso, para comparar lo mismo.
  * El plan se supone lineal dentro de cada tarea: a mitad de su plan, la mitad. null si no hay nada comparable.
  */
-export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number; esperado: number } | null {
+export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number; esperado: number; peso: number } | null {
     let peso = 0, hecho = 0, esperado = 0;
     const sumar = (t: Tarea) => {
         if (t.hito || t.inicio === null || t.fin === null || t.fin < t.inicio || t.progreso === null) return;
         if (t.planInicio === null || t.planFin === null || t.planFin < t.planInicio) return;
-        const d = duracion(t.inicio, t.fin);
+        const d = t.peso;
         const f = Math.min(1, Math.max(0, (corte - t.planInicio) / duracion(t.planInicio, t.planFin)));
         peso += d;
         hecho += d * Math.min(1, Math.max(0, t.progreso));
@@ -395,5 +407,5 @@ export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number;
     };
     const walk = (g: Grupo) => { g.tareas.forEach(sumar); g.grupos.forEach(walk); };
     if ("grupos" in x) walk(x); else sumar(x);
-    return peso > 0 ? { hecho: hecho / peso, esperado: esperado / peso } : null;
+    return peso > 0 ? { hecho: hecho / peso, esperado: esperado / peso, peso } : null;
 }

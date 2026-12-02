@@ -114,7 +114,7 @@ export class Visual implements IVisual {
     private leyendaDeFila: (string | null)[] = [];
     private recurso: (string | null)[] = [];
     private tips: { name: string; value: string }[][] = [];
-    private nombres = { task: "Task", start: "Start", end: "End", progress: "% Complete", duration: "Duration", resource: "Resource", groups: [] as string[] };
+    private nombres = { task: "Task", start: "Start", end: "End", progress: "% Complete", duration: "Duration", work: "", resource: "Resource", groups: [] as string[] };
     private corte: Dia = hoy();
     private hayCorte = false;
     private problema: "" | "noTask" | "noDates" | "notDate" = "";
@@ -362,7 +362,7 @@ export class Visual implements IVisual {
         const idx = (x: powerbi.DataViewCategoryColumn) => ((x.source as any).rolesIndex?.["group"]?.[0] ?? 0) as number;
         const groupCols = cats.filter(x => x.source.roles?.["group"]).sort((a, b) => idx(a) - idx(b)).slice(0, 3);
         const idCol = c("taskId"), legCol = c("legend"), resCol = c("resource"), predCol = c("predecessors");
-        const msCol = c("milestone") || v("milestone"), progCol = v("progress"), statusCol = v("statusDate");
+        const msCol = c("milestone") || v("milestone"), progCol = v("progress"), statusCol = v("statusDate"), workCol = v("work");
         const tipCols = vals.filter(x => x.source.roles?.["tooltips"]);
         // Baseline: mismo criterio que Start/End (una columna que no es Fecha llega sumada y no se dibuja).
         const pS = v("baselineStart"), pE = v("baselineEnd");
@@ -372,14 +372,14 @@ export class Visual implements IVisual {
         this.nombres = {
             // Start/End por el nombre del pozo: el del campo llega con la agregación ("First Start", "Primera fecha: …").
             task: taskCol.source.displayName, start: this.t("Role_start", "Start"), end: this.t("Role_end", "End"), progress: progCol?.source.displayName ?? this.t("Role_progress", "% Complete"),
-            duration: this.t("UI_Duration", "Duration"), resource: resCol?.source.displayName ?? "", groups: groupCols.map(g => g.source.displayName),
+            duration: this.t("UI_Duration", "Duration"), work: workCol?.source.displayName ?? "", resource: resCol?.source.displayName ?? "", groups: groupCols.map(g => g.source.displayName),
         };
         this.conHoraEnStart = /[hH]/.test(String(startCol?.source.format ?? ""));
         const resalteCol = [startCol, endCol, progCol, durCol].find(x => x?.highlights);
         const entrada: Entrada = {
             filas: n,
             task: taskCol.values, taskId: idCol?.values, grupos: groupCols.map(g => g.values),
-            start: startCol?.values, end: endCol?.values, duration: durCol?.values, progress: progCol?.values,
+            start: startCol?.values, end: endCol?.values, duration: durCol?.values, progress: progCol?.values, work: workCol?.values,
             milestone: msCol?.values, predecessors: predCol?.values,
             planStart: planStartCol?.values, planEnd: planEndCol?.values,
             resalte: resalteCol ? resalteCol.highlights : null,
@@ -1121,6 +1121,7 @@ export class Visual implements IVisual {
         if (m.cuentas.hitos) partes.push(this.t("UI_NMilestones", "{0} milestones").replace("{0}", String(m.cuentas.hitos)));
         if (s.markLate && nLate) partes.push(this.t("UI_NLate", "{0} late").replace("{0}", String(nLate)));
         if (this.planVisible && m.trasPlan) partes.push(this.t("UI_NBehindPlan", "{0} behind plan").replace("{0}", String(m.trasPlan)));
+        if (m.cuentas.sinEsfuerzo) partes.push(this.t("UI_NNoWork", "{0} without Work (weight 0)").replace("{0}", String(m.cuentas.sinEsfuerzo)));
         if (this.planNoFecha) partes.push(this.t("UI_PlanNotDate", "Baseline must be a Date column"));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
         if (m.cuentas.unaFecha) partes.push(this.t("UI_NOneDate", "{0} with only one date").replace("{0}", String(m.cuentas.unaFecha)));
@@ -1380,6 +1381,13 @@ export class Visual implements IVisual {
             const p = (v: number) => Math.round(v * 100) + "%";
             items.push({ displayName: this.t("UI_DoneVsPlan", "Done vs planned by {0}").replace("{0}", textoFecha(this.corte, this.locale, "short")),
                 value: `${p(av.hecho)} / ${p(av.esperado)}` });
+            // Lo mismo en unidades de trabajo, que es lo que se entiende: días-tarea, o las del campo Work.
+            const dif = (av.esperado - av.hecho) * av.peso;
+            if (Math.abs(dif) >= 0.05) {
+                const n = (Math.round(Math.abs(dif) * 10) / 10).toLocaleString(this.locale);
+                const u = this.modelo!.ponderacion === "work" ? n + " " + this.nombres.work : this.t("UI_TaskDays", "{0} task-days").replace("{0}", n);
+                items.push({ displayName: dif > 0 ? this.t("UI_WorkBehind", "Work behind plan") : this.t("UI_WorkAhead", "Work ahead of plan"), value: u });
+            }
         }
     }
 
@@ -1393,7 +1401,8 @@ export class Visual implements IVisual {
             items.push({ displayName: this.nombres.start, value: fecha(g.inicio) });
             items.push({ displayName: this.nombres.end, value: fecha(g.fin) });
             if (g.inicio !== null && g.fin !== null) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(g.inicio, g.fin))) });
-            if (g.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(g.progreso) + " " + this.t("UI_Weighted", "(weighted by duration)") });
+            if (g.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(g.progreso) + " " + (this.modelo!.ponderacion === "work"
+                ? this.t("UI_WeightedWork", "(weighted by {0})").replace("{0}", this.nombres.work) : this.t("UI_Weighted", "(weighted by duration)")) });
             items.push({ displayName: this.t("UI_Tasks", "Tasks"), value: String(g.nTareas) });
             this.tooltipPlan(items, g.planInicio, g.planFin, g.desvio, g.progreso, false, g);
         } else {
