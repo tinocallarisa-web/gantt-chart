@@ -503,8 +503,9 @@ export class Visual implements IVisual {
         this.root.style.background = hc.on ? hc.bg : (look ? (look.grad ?? look.bg) : (s.background || "transparent"));
         this.root.style.fontFamily = fontStack(look?.font ?? "");
         // Solo en builds de prueba: qué columnas llegan y a qué pozo (para diagnosticar en Desktop sin adivinar).
-        this.stampEl.textContent = TEST_STAMP ? TEST_STAMP + " · " + (this.lastDv?.metadata?.columns ?? [])
-            .map(c => Object.keys(c.roles ?? {}).join("+") + "=" + c.displayName).join(" | ") : "";
+        const cols = this.lastDv?.metadata?.columns ?? [];
+        const deRol = (r: string) => cols.filter(c => c.roles?.[r]).map(c => c.displayName).join(", ") || "—";
+        this.stampEl.textContent = TEST_STAMP ? `${TEST_STAMP} · GROUP: ${deRol("group")} · categories: ${this.lastDv?.categorical?.categories?.length ?? 0} · columns: ${cols.length}` : "";
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
         this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
         const vacio = () => {
