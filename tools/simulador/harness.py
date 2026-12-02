@@ -125,7 +125,7 @@ def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     return {"source": src, "values": vals}
 
 
-def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False, work=False, grid=False):
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False, work=False, grid=False, corte=None):
     D = lambda x: {"__d": x.isoformat()} if x is not None else None
     if sin_inicio:
         filas = [dict(f, start=None) if sin_inicio(f) else f for f in filas]
@@ -152,6 +152,8 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
     if baseline:
         vals.append(col("First Baseline Start", "Min(Plan.Baseline Start)", "baselineStart", [D(f["bstart"]) for f in filas], "D", True, True))
         vals.append(col("First Baseline End", "Min(Plan.Baseline End)", "baselineEnd", [D(f["bend"]) for f in filas], "D", True, True))
+    if corte:
+        vals.append(col("Status date", "Max(Plan.Status)", "statusDate", [D(corte) for _ in filas], "D", True, True))
     if status:
         vals.append(col("Status date", "Max(Plan.Status)", "statusDate", [D(STATUS) for _ in filas], "D", True, True))
     if hl:
@@ -164,13 +166,14 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
             "categorical": {"categories": cats, "values": vals}}
 
 
-async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None, hc=False):
+async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None, hc=False, limpio=False):
     pg = await browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=dpr)
     errs = []
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.set_content(f"<html><body style='margin:0;background:#FFFFFF'><div id='host' style='position:relative;width:{W}px;height:{H}px;overflow:hidden'></div></body></html>")
     await pg.add_style_tag(path=CSS)
+    if limpio: await pg.add_style_tag(content='.tcg-stamp{display:none!important}')   # ficha: sin la marca de la build de prueba
     if loc: await pg.add_script_tag(content=f"window.__loc = '{loc}';")
     if hc: await pg.add_script_tag(content="window.__hc = true;")
     await pg.add_script_tag(content=STUB)
@@ -191,6 +194,22 @@ async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None, hc
 ESTADO = "() => [document.querySelector('.tcg-foot').textContent, [...document.querySelectorAll('.tcg-rows g[data-k]')].filter(g => g.getAttribute('data-k').startsWith('t:')).length]"
 
 
+async def ficha(b, L):
+    """Imágenes de la ficha (10_ficha_*): tamaño de informe, dpr 3, fecha de estado fija (rechazo 100.3.2.2 del Treemap)."""
+    C = date(2026, 12, 2)
+    dv = lambda **k: dataview(L, corte=C, **k)
+    await shot(b, "10_ficha_central", dv(deps=True, baseline=True), 660, 400, dpr=3, limpio=True)
+    await shot(b, "10_ficha_free", dv(), 560, 340, dpr=3, limpio=True)
+    await shot(b, "10_ficha_pro", dv(deps=True, baseline=True), 560, 340, dpr=3, limpio=True)
+    await shot(b, "10_ficha_plan", dv(baseline=True, objects={"baseline": {"slipColumn": True}}), 660, 400, dpr=3, limpio=True)
+    await shot(b, "10_ficha_critical", dv(deps=True), 660, 400, dpr=3, limpio=True)
+    await shot(b, "10_ficha_fit", dv(baseline=True), 660, 300, dpr=3, limpio=True)
+    for t, (w, h) in {"l": (560, 330), "m": (360, 215), "s": (240, 140)}.items():
+        await shot(b, "10_ficha_size_" + t, dv(baseline=True), w, h, dpr=3, limpio=True)
+    for st in ("boardroom", "ledger", "aurora"):
+        await shot(b, "10_ficha_style_" + st, dv(deps=True, baseline=True, objects={"style": {"template": st}, "grid": {"show": False}}), 320, 450, dpr=3, limpio=True)
+
+
 async def main():
     os.makedirs(OUT, exist_ok=True)
     P = plan()
@@ -207,6 +226,8 @@ async def main():
         await shot(b, "09_big_nofit", dataview(plan(1500), status=True, objects={"layout": {"fitToFrame": False}}), 1100, 620)
         await shot(b, "15_one_date", dataview(plan(300), status=True, sin_inicio=lambda f: f["id"] > 20), 1100, 620)
         L = latas()
+        if "--ficha" in __import__("sys").argv:
+            await ficha(b, L); await b.close(); return
         await shot(b, "17_baseline", dataview(L, legend=True, deps=True, baseline=True), 1100, 700)
         await shot(b, "18_baseline_slipcol", dataview(L, baseline=True, objects={"baseline": {"slipColumn": True}}), 1100, 700)
         await shot(b, "19_baseline_report", dataview(L, baseline=True), 640, 360)

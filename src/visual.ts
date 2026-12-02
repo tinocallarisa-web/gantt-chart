@@ -1034,6 +1034,22 @@ export class Visual implements IVisual {
                 this.pintarPlan(gc, g!.planInicio, g!.planFin, g!.desvio, x1, yb + h + 2, hp, s);
                 this.pintarDesvio(gc, g!.desvio, x1 + 4, cy, s, bfont, g!.progreso, x0);
             }
+            // Sin rejilla (visual estrecho o rejilla apagada) el grupo no tenía nombre: se escribe junto a su barra.
+            if (!this.columnas.length) {
+                const nom = g!.nombre + (this.plegados.has(g!.clave) || this.plegadoEnVista(g!.clave) ? ` (${g!.nTareas})` : "");
+                const wn = this.medir(nom, px.bar, s.barFont, true);
+                // Hueco del «+N d» solo si se dibuja (no en lo terminado); a la izquierda, también antes de la línea del plan.
+                const conDesvio = this.planVisible && s.showSlip && !!g!.desvio && !(g!.progreso !== null && g!.progreso >= 0.9999);
+                const dx = conDesvio ? this.medir(this.textoDesvio(g!.desvio), px.bar, s.barFont, true) + 10 : 4;
+                const xPlan = this.planVisible && g!.planInicio !== null ? e.x(g!.planInicio) : x0;
+                const xr = x1 + dx, xl = Math.min(x0, xPlan) - 4 - wn;
+                const xn = xr + wn <= this.chartW ? xr : xl >= 0 ? xl : null;
+                if (xn !== null) {
+                    const tn = el("text", { x: xn, y: cy, "dominant-baseline": "central", fill: s.gridColor || this.inkMain(), "font-size": px.bar,
+                        "font-weight": 600, "font-family": bfont, class: "tcg-lbl" }, gc);
+                    tn.textContent = nom;
+                }
+            }
         } else if (t!.hito) {
             const color = hc.on ? hc.fg : (s.msFill || this.themeColor("gantt-milestone", 2));
             const cx = (x0 + x1) / 2, r = Math.max(4, barH * 0.55);
@@ -1351,7 +1367,8 @@ export class Visual implements IVisual {
         const hecho = hito ? 0 : Math.max(0, Math.min(1, t.progreso ?? 1)) * ancho;
         if ((pos === "auto" || pos === "right") && caeDerecha) { x = xFin + gapDer; fill = s.barLabelColor || this.inkMain(); }
         else if ((pos === "auto" || pos === "inside") && caeDentro) { x = x0 + gap; fill = s.barLabelColor || (hc.on ? hc.fg : hecho >= w + gap * 2 ? autoInk(color) : this.inkMain()); }
-        else if (pos === "auto" && x0 - gap - w >= 0) { x = x0 - gap - w; fill = s.barLabelColor || this.inkMain(); }
+        // A la izquierda solo sin flechas: ahí entran las dependencias y la etiqueta se montaba sobre ellas.
+        else if (pos === "auto" && gapDer === gap && x0 - gap - w >= 0) { x = x0 - gap - w; fill = s.barLabelColor || this.inkMain(); }
         else return;
         const te = el("text", { x, y: cy, "dominant-baseline": "central", fill, "font-size": px.bar, "font-family": font, "font-weight": s.barBold ? 600 : 400, class: "tcg-lbl" }, g);
         te.textContent = txt;
