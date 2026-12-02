@@ -96,7 +96,7 @@ Support: support@tcviz.com
 | Plan ID | **`gantt-chart-pro`** (exactly this: the code checks it) |
 | Plan name | Gantt Chart Pro |
 | Price | 1.99 USD per user per month, 19 USD per user per year (Tino, 02-12-2026; round local prices with `utillaje/redondear_precios.py`) |
-| Trial | **To be decided by Tino** |
+| Trial | Yes, free trial (Tino, 02-12-2026), as the other 1.99 plans |
 | Plan description | Pro adds plan vs actual with the slip in days, dependency arrows with the critical path and the slack of each task, up to three extra grid columns and six style templates. Includes everything in the free version. |
 
 ## Offer setup
