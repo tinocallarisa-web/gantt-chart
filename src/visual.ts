@@ -1250,9 +1250,14 @@ export class Visual implements IVisual {
     }
 
     private textoEtiqueta(t: Tarea, s: Settings): string {
+        // Si el pozo que pide la etiqueta está vacío (sin % Complete, sin Resource), el nombre: una barra muda desconcierta.
         switch (s.labelContent) {
-            case "progress": return t.progreso === null ? "" : Math.round(Math.max(0, Math.min(1, t.progreso)) * 100) + "%";
-            case "resource": return this.recurso[t.fila] ?? "";
+            case "progress":
+                if (!this.modelo?.escalaProgreso) return t.nombre;
+                return t.progreso === null ? "" : Math.round(Math.max(0, Math.min(1, t.progreso)) * 100) + "%";
+            case "resource":
+                if (!this.roleBound("resource")) return t.nombre;
+                return this.recurso[t.fila] ?? "";
             case "dates": return t.inicio !== null && t.fin !== null ? `${textoFecha(t.inicio, this.locale, "short")} – ${textoFecha(t.fin, this.locale, "short")}` : "";
             default: return t.nombre;
         }
