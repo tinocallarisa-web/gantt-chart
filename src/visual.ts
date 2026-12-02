@@ -689,24 +689,12 @@ export class Visual implements IVisual {
                 valor: f => this.textoDesvio(f.tipo === "g" ? f.g!.desvio : f.t!.desvio, false),
                 color: f => { const d = f.tipo === "g" ? f.g!.desvio : f.t!.desvio; return d !== null && d > 0 ? (this.hc().on ? this.hc().fg : s.lateColor) : null; } });
         }
-        if (s.behindColumn && this.planVisible) {
-            // Trabajo por detrás del plan a la fecha de corte (días-tarea o unidades de Work): + = atraso, como Slip.
-            const titulo = this.t("UI_BehindCol", "Behind");
-            const dif = (f: Fila): number | null => {
-                const av = avanceFrentePlan(f.tipo === "g" ? f.g! : f.t!, this.corte);
-                return av ? (av.esperado - av.hecho) * av.peso : null;
-            };
-            const txt = (v: number | null) => v === null ? "" : Math.abs(v) < 0.05 ? "0" : (v > 0 ? "+" : "−") + (Math.round(Math.abs(v) * 10) / 10).toLocaleString(this.locale);
-            extra.push({ id: "behind", titulo, ancho: Math.ceil(Math.max(anchoTxt("+9999.9"), anchoTxt(titulo, s.gridHeaderBold))), alinear: "end",
-                valor: f => txt(dif(f)),
-                color: f => { const v = dif(f); return v !== null && v >= 0.05 ? (this.hc().on ? this.hc().fg : s.lateColor) : null; } });
-        }
         if (s.showDuration) extra.push({ id: "duration", titulo: this.t("UI_DurShort", "Days"), ancho: Math.ceil(Math.max(anchoTxt("9999"), anchoTxt(this.t("UI_DurShort", "Days"), s.gridHeaderBold))), alinear: "end", valor: durDe });
         const tope = s.gridWidth > 0 ? W * s.gridWidth / 100 : W * 0.4;
         // Nombre con tope del 60 % de la rejilla; después se quitan columnas en orden Duration → End → Start → %.
         cols[0].ancho = Math.min(cols[0].ancho, Math.max(tope * 0.6, px.grid * 8));
         // Slip se pide a propósito: se quita después de las fechas.
-        const orden = ["duration", "end", "start", "behind", "slip", "progress"];
+        const orden = ["duration", "end", "start", "slip", "progress"];
         let todas = cols.concat(extra);
         while (todas.reduce((a, c) => a + c.ancho, 0) > tope && todas.length > 1) {
             const quitar = orden.find(id => todas.some(c => c.id === id));
@@ -1137,7 +1125,11 @@ export class Visual implements IVisual {
         ];
         if (m.cuentas.hitos) partes.push(this.t("UI_NMilestones", "{0} milestones").replace("{0}", String(m.cuentas.hitos)));
         if (s.markLate && nLate) partes.push(this.t("UI_NLate", "{0} late").replace("{0}", String(nLate)));
-        if (this.planVisible && m.trasPlan) partes.push(this.t("UI_NBehindPlan", "{0} behind plan").replace("{0}", String(m.trasPlan)));
+        if (this.planVisible && m.raiz.desvio !== null) {
+            // El veredicto en una línea: días de retraso del final y, con Work, horas de trabajo atrasadas.
+            const h = this.horasAtrasadas(m.raiz);
+            partes.push(this.textoRetraso(m.raiz.desvio) + (h ? " · " + this.t("UI_HoursBehind", "{0} behind").replace("{0}", h) : ""));
+        }
         if (m.cuentas.sinEsfuerzo) partes.push(this.t("UI_NNoWork", "{0} without Work (weight 0)").replace("{0}", String(m.cuentas.sinEsfuerzo)));
         if (this.planNoFecha) partes.push(this.t("UI_PlanNotDate", "Baseline must be a Date column"));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
@@ -1375,67 +1367,35 @@ export class Visual implements IVisual {
         if (ok) { e.preventDefault(); e.stopPropagation(); }
     }
 
-    /** Plan, desvío y estado (solo cuando el plan se dibuja). */
-    private tooltipPlan(items: powerbi.extensibility.VisualTooltipDataItem[], pi: Dia | null, pf: Dia | null, d: number | null, prog: number | null, hito: boolean, x: Grupo | Tarea | null = null): void {
-        const tarea = x && !("grupos" in x) ? x : null;
+    /** Plan y retraso en días; en los grupos, además, las horas atrasadas (solo con Work). Nada más: se lee de un vistazo. */
+    private tooltipPlan(items: powerbi.extensibility.VisualTooltipDataItem[], pi: Dia | null, pf: Dia | null, d: number | null, hito: boolean, g: Grupo | null = null): void {
         if (!this.planVisible || (pi === null && pf === null)) return;
-        // La pregunta "¿vamos mejor o peor de lo esperado?": trabajo hecho frente al que el plan esperaba a la fecha de corte.
-
         const fecha = (x: Dia | null) => x === null ? "—" : textoFecha(x, this.locale);
         if (hito) items.push({ displayName: this.t("UI_PlanDate", "Planned date"), value: fecha(pi ?? pf) });
         else {
             items.push({ displayName: this.t("UI_PlanStart", "Planned start"), value: fecha(pi) });
             items.push({ displayName: this.t("UI_PlanEnd", "Planned end"), value: fecha(pf) });
         }
-        if (d !== null) {
-            let v = d === 0 ? this.t("UI_OnPlan", "On plan")
-                : d > 0 ? this.t("UI_SlipLate", "{0} days behind plan").replace("{0}", String(d))
-                : this.t("UI_SlipEarly", "{0} days ahead of plan").replace("{0}", String(-d));
-            // Con dependencias: cuánto trae de sus predecesoras y cuánto añade ella.
-            if (tarea && tarea.heredado !== null && tarea.anadido !== null && tarea.heredado > 0)
-                v += " " + this.t("UI_SlipSplit", "({0} inherited, {1} added here)").replace("{0}", String(tarea.heredado)).replace("{1}", this.textoDesvio(tarea.anadido, false));
-            items.push({ displayName: this.t("UI_Slip", "Slip"), value: v });
-        }
-        if (x && "grupos" in x) {
-            // De dónde sale el desvío del grupo: la tarea más retrasada y la que más retraso añadió (si hay dependencias).
-            let peor: Tarea | null = null, causa: Tarea | null = null;
-            const walk = (g: Grupo) => {
-                for (const t of g.tareas) {
-                    if (t.desvio !== null && t.desvio > 0 && (!peor || t.desvio > peor.desvio!)) peor = t;
-                    if (t.anadido !== null && t.anadido > 0 && (!causa || t.anadido > causa.anadido!)) causa = t;
-                }
-                g.grupos.forEach(walk);
-            };
-            walk(x);
-            // Retraso que entra desde fuera del grupo: la predecesora externa más retrasada (p. ej. el permiso de Engineering
-            // que retrasa toda la obra civil). Sin esto, el grupo solo nombraba lo que añade dentro.
-            const dentro = new Set<Tarea>();
-            const recoger = (g: Grupo) => { g.tareas.forEach(t => dentro.add(t)); g.grupos.forEach(recoger); };
-            recoger(x);
-            let externa: Tarea | null = null;
-            for (const l of this.modelo!.enlaces)
-                if (dentro.has(l.hasta) && !dentro.has(l.desde) && l.desde.desvio !== null && l.desde.desvio > 0 && (!externa || l.desde.desvio > externa.desvio!)) externa = l.desde;
-            const pp = peor as Tarea | null, cc = causa as Tarea | null, ee = externa as Tarea | null;
-            if (ee) items.push({ displayName: this.t("UI_InheritedFrom", "Delay coming in from"), value: `${this.textoDesvio(ee.desvio)} · ${ee.nombre}` });
-            if (pp) items.push({ displayName: this.t("UI_LargestSlip", "Largest task slip"), value: `${this.textoDesvio(pp.desvio)} · ${pp.nombre}` });
-            if (cc) items.push({ displayName: this.t("UI_MostAdded", "Most delay added"), value: `${this.textoDesvio(cc.anadido)} · ${cc.nombre}` });
-        }
-        const hecho = prog !== null && prog >= 0.9999;
-        items.push({ displayName: this.t("UI_PlanStatus", "Status"),
-            value: hecho ? this.t("UI_StDone", "Done") : d !== null && d > 0 ? this.t("UI_StLate", "Behind plan") : this.t("UI_StOnTrack", "On track") });
-        const av = x && !hecho ? avanceFrentePlan(x, this.corte) : null;
-        if (av) {
-            const p = (v: number) => Math.round(v * 100) + "%";
-            items.push({ displayName: this.t("UI_DoneVsPlan", "Done vs planned by {0}").replace("{0}", textoFecha(this.corte, this.locale, "short")),
-                value: `${p(av.hecho)} / ${p(av.esperado)}` });
-            // Lo mismo en unidades de trabajo, que es lo que se entiende: días-tarea, o las del campo Work.
-            const dif = (av.esperado - av.hecho) * av.peso;
-            if (Math.abs(dif) >= 0.05) {
-                const n = (Math.round(Math.abs(dif) * 10) / 10).toLocaleString(this.locale);
-                const u = this.modelo!.ponderacion === "work" ? n + " " + this.nombres.work : this.t("UI_TaskDays", "{0} task-days").replace("{0}", n);
-                items.push({ displayName: dif > 0 ? this.t("UI_WorkBehind", "Work behind plan") : this.t("UI_WorkAhead", "Work ahead of plan"), value: u });
-            }
-        }
+        if (d !== null) items.push({ displayName: this.t("UI_Slip", "Slip"), value: this.textoRetraso(d) });
+        const h = g ? this.horasAtrasadas(g) : null;
+        if (h !== null) items.push({ displayName: this.t("UI_WorkBehind", "Work behind plan"), value: h });
+    }
+
+    /** "17 days behind plan" / "3 days ahead of plan" / "On plan". */
+    private textoRetraso(d: number): string {
+        return d === 0 ? this.t("UI_OnPlan", "On plan")
+            : d > 0 ? this.t("UI_SlipLate", "{0} days behind plan").replace("{0}", String(d))
+            : this.t("UI_SlipEarly", "{0} days ahead of plan").replace("{0}", String(-d));
+    }
+
+    /** Trabajo por detrás del plan a la fecha de corte, en las unidades de Work ("184 h"); null sin Work o sin atraso. */
+    private horasAtrasadas(g: Grupo): string | null {
+        if (this.modelo?.ponderacion !== "work") return null;
+        const av = avanceFrentePlan(g, this.corte);
+        if (!av) return null;
+        const dif = (av.esperado - av.hecho) * av.peso;
+        if (dif < 0.5) return null;
+        return Math.round(dif).toLocaleString(this.locale) + " " + this.nombres.work;
     }
 
     private tooltip(f: Fila, x: number, y: number): void {
@@ -1451,7 +1411,7 @@ export class Visual implements IVisual {
             if (g.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(g.progreso) + " " + (this.modelo!.ponderacion === "work"
                 ? this.t("UI_WeightedWork", "(weighted by {0})").replace("{0}", this.nombres.work) : this.t("UI_Weighted", "(weighted by duration)")) });
             items.push({ displayName: this.t("UI_Tasks", "Tasks"), value: String(g.nTareas) });
-            this.tooltipPlan(items, g.planInicio, g.planFin, g.desvio, g.progreso, false, g);
+            this.tooltipPlan(items, g.planInicio, g.planFin, g.desvio, false, g);
         } else {
             const t = f.t!;
             t.ruta.forEach((r, i) => items.push({ displayName: this.nombres.groups[i] || "", value: r }));
@@ -1463,7 +1423,7 @@ export class Visual implements IVisual {
                 if (t.inicio !== null && t.fin !== null && t.fin >= t.inicio) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(t.inicio, t.fin))) });
             }
             if (t.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(t.progreso) });
-            this.tooltipPlan(items, t.planInicio, t.planFin, t.desvio, t.progreso, t.hito, t);
+            this.tooltipPlan(items, t.planInicio, t.planFin, t.desvio, t.hito);
             const rec = this.recurso[t.fila];
             if (rec) items.push({ displayName: this.nombres.resource, value: rec });
             if (this.proActive && t.predecesoras.length) items.push({ displayName: this.t("Role_predecessors", "Predecessors"), value: t.predecesoras.join(", ") });
@@ -1700,7 +1660,6 @@ export class Visual implements IVisual {
                 col("baseline", "fill", "Baseline color", s.baseFill),
                 tog("baseline", "showSlip", "Show slip in days", s.showSlip),
                 tog("baseline", "slipColumn", "Slip column in the grid", s.slipColumn),
-                tog("baseline", "behindColumn", "Work behind column in the grid", s.behindColumn),
             ]),
             card("accessibility", "Accessibility", [
                 dd("accessibility", "highContrast", "High contrast", s.hcMode, [["auto", "Enum_hc_auto", "Automatic (Windows setting)"], ["on", "Enum_hc_on", "On"]]),

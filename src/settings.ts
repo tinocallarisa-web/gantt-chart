@@ -19,7 +19,7 @@ export interface Settings {
     showToday: boolean; todayColor: string; markLate: boolean; lateColor: string;
     legend: boolean; legendPos: string; legFont: string; legSize: number; legColor: string;
     footer: boolean; exportGuide: boolean; footFont: string; footSize: number; footColor: string;
-    baseFill: string; showSlip: boolean; slipColumn: boolean; behindColumn: boolean;
+    baseFill: string; showSlip: boolean; slipColumn: boolean;
     depShow: boolean; depColor: string; depBroken: string;
     hcMode: string; focusColor: string; focusWidth: number; minText: number;
     background: string;
@@ -42,7 +42,7 @@ export const DEFAULTS: Settings = {
     showToday: true, todayColor: "#C4314B", markLate: true, lateColor: "#C4314B",
     legend: true, legendPos: "top", legFont: "", legSize: TEXT_DEFAULTS.legend, legColor: "",
     footer: true, exportGuide: true, footFont: "", footSize: TEXT_DEFAULTS.note, footColor: "",
-    baseFill: "#A19F9D", showSlip: true, slipColumn: false, behindColumn: false,
+    baseFill: "#A19F9D", showSlip: true, slipColumn: false,
     depShow: true, depColor: "", depBroken: "#C4314B",
     hcMode: "auto", focusColor: "#1F4E80", focusWidth: 2, minText: TEXT_DEFAULTS.minText,
     background: "",
@@ -119,7 +119,7 @@ export function readSettings(objects: Objects, template?: string): Settings {
         legFont: pick("legend", "fontFamily", "legFont"), legSize: pick("legend", "fontSize", "legSize"), legColor: pick("legend", "color", "legColor"),
         footer: pick("footer", "show", "footer"), exportGuide: pick("footer", "exportGuide", "exportGuide"),
         footFont: pick("footer", "fontFamily", "footFont"), footSize: pick("footer", "fontSize", "footSize"), footColor: pick("footer", "color", "footColor"),
-        baseFill: pick("baseline", "fill", "baseFill"), showSlip: pick("baseline", "showSlip", "showSlip"), slipColumn: pick("baseline", "slipColumn", "slipColumn"), behindColumn: pick("baseline", "behindColumn", "behindColumn"),
+        baseFill: pick("baseline", "fill", "baseFill"), showSlip: pick("baseline", "showSlip", "showSlip"), slipColumn: pick("baseline", "slipColumn", "slipColumn"),
         depShow: pick("dependencies", "show", "depShow"), depColor: pick("dependencies", "color", "depColor"), depBroken: pick("dependencies", "brokenColor", "depBroken"),
         hcMode: pick("accessibility", "highContrast", "hcMode"), focusColor: pick("accessibility", "focusColor", "focusColor"),
         focusWidth: pick("accessibility", "focusWidth", "focusWidth"), minText: pick("accessibility", "minTextSize", "minText"),

@@ -219,7 +219,7 @@ async def main():
             await pg.wait_for_timeout(150)
             tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
             print("    tooltip Filler:", " | ".join(t for t in tip if t.startswith(("Slip", "Work", "Done"))))
-        await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True, "behindColumn": True}, "grid": {"showEnd": False}}), 1100, 620, accion=tip_fase)
+        await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):
