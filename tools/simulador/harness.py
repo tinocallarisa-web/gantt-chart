@@ -157,7 +157,10 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
     if hl:
         for v in vals:
             v["highlights"] = [v["values"][i] if hl(f) else None for i, f in enumerate(filas)]
-    return {"metadata": {"columns": [c["source"] for c in cats + vals], "objects": objects or {}},
+    obj = {"style": {"guide": False}}                       # la guía tapa las capturas: solo en las suyas
+    for k, v in (objects or {}).items():
+        obj[k] = {**obj.get(k, {}), **v}
+    return {"metadata": {"columns": [c["source"] for c in cats + vals], "objects": obj},
             "categorical": {"categories": cats, "values": vals}}
 
 
@@ -233,6 +236,16 @@ async def main():
         await shot(b, "24_grid_cols", dataview(L, baseline=True, work=True, grid=True), 1100, 620)
         await shot(b, "25_grid_cols_wide", dataview(L, baseline=True, work=True, grid=True, objects={"grid": {"width": 60}}), 1100, 620)
         await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)
+        guia = lambda paso: dataview(L, deps=True, baseline=True, objects={"style": {"guide": True}})
+        await shot(b, "29_guide_1", guia(1), 1000, 560)
+        async def paso(n):
+            async def f(pg):
+                for _ in range(n - 1):
+                    await pg.click(".tcg-g-foot .tcg-g-btn:last-child")
+                    await pg.wait_for_timeout(100)
+            return f
+        await shot(b, "30_guide_2", guia(2), 1000, 560, accion=await paso(2))
+        await shot(b, "31_guide_3", guia(3), 1000, 560, accion=await paso(3))
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

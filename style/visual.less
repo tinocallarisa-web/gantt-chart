@@ -100,3 +100,25 @@
 .tcg-l-chip { background: #3E9C5B; color: #FFFFFF; border-radius: 3px; padding: 0 6px; font-weight: 600; }
 .tcg-landing-s .tcg-l-title { font-size: 13px; }
 .tcg-landing-s .tcg-l-steps { font-size: 11px; }
+
+// Asistente de configuración (S18): el de la serie TCViz
+.tcg-guide {
+    display: none; position: absolute; right: 8px; bottom: 8px; width: 330px;
+    max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto;
+    border: 1px solid #2B6CB0; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    padding: 8px 10px; box-sizing: border-box; z-index: 20; font: 11.5px/1.35 "Segoe UI", sans-serif; cursor: default;
+    .tcg-g-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-weight: 700; div { flex: 1; } }
+    .tcg-g-close { border: none; background: transparent; cursor: pointer; font-size: 13px; }
+    .tcg-g-title { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+    .tcg-g-item { display: flex; gap: 6px; align-items: baseline; margin: 2px 0; span:first-child { font-weight: 700; width: 12px; flex-shrink: 0; } }
+    .tcg-g-note { font-size: 11px; margin-top: 4px; }
+    .tcg-g-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+    .tcg-g-btn { font: 600 12px "Segoe UI", sans-serif; border-radius: 4px; padding: 3px 12px; cursor: pointer; border: 1px solid; flex-shrink: 0; }
+    .tcg-g-btn:focus-visible, .tcg-g-tpl:focus-visible, .tcg-g-close:focus-visible { outline: 2px solid #2B6CB0; outline-offset: 1px; }
+    .tcg-g-try { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 4px 0; }
+    .tcg-g-chip { display: inline-block; margin-left: 4px; padding: 0 4px; border-radius: 3px; background: #2B6CB0; color: #FFFFFF;
+        font-size: 9.5px; font-weight: 700; vertical-align: 1px; }
+    .tcg-g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+    .tcg-g-tpl { border-style: solid; border-radius: 6px; padding: 4px; cursor: pointer; background: #FFFFFF; font: 11px "Segoe UI", sans-serif;
+        color: #252423; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+}

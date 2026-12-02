@@ -99,6 +99,8 @@ export class Visual implements IVisual {
     private landingEl: HTMLDivElement;
     private msgEl: HTMLDivElement;
     private stampEl: HTMLDivElement;
+    private guideEl: HTMLDivElement;
+    private guideStep = 1;
     private watermarkEl: HTMLDivElement;
     private selectionManager: ISelectionManager;
     private events: powerbi.extensibility.IVisualEventService;
@@ -198,6 +200,7 @@ export class Visual implements IVisual {
         this.msgEl = div("tcg-msg");
         this.landingEl = div("tcg-landing");
         this.stampEl = div("tcg-stamp");
+        this.guideEl = div("tcg-guide");
         this.watermarkEl = createProWatermark(this.root);
 
         this.subSelectionHelper = HtmlSubSelectionHelper.createHtmlSubselectionHelper({
@@ -542,6 +545,7 @@ export class Visual implements IVisual {
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
         this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
         const vacio = () => {
+            this.guideEl.style.display = "none";
             this.headSvg.style.display = "none"; this.body.style.display = "none"; this.footEl.style.display = "none";
             this.legendEl.style.display = "none"; this.guideLine.style.display = "none";
             renderProWatermark(this.watermarkEl, null);
@@ -558,6 +562,7 @@ export class Visual implements IVisual {
         this.initPlegados();
         this.layoutYPintar();
         this.renderWatermark(vp.width, vp.height);
+        this.renderGuide(vp.width, vp.height);
         this.notifyProFeatureBlocked();
     }
 
@@ -1055,6 +1060,179 @@ export class Visual implements IVisual {
             "font-weight": d > 0 ? 600 : 400, "font-family": font, class: "tcg-lbl" }, g);
         te.textContent = txt;
         return x + ancho + 2;
+    }
+
+
+    // ── Asistente de configuración (S18) ──────────────────────────────────────
+
+    /**
+     * Tres pasos, solo editando, con datos y con sitio: (1) tus campos, (2) probar funciones sobre tus datos, (3) el
+     * estilo. No toca los pozos. persistProperties solo desde un clic del asistente (nunca en el callback de selección).
+     * ✕ o Finish lo cierran (style.guide = false); se vuelve a abrir en Formato → Style template → Setup guide.
+     * Mismo patrón que el Treemap.
+     */
+    private renderGuide(W: number, H: number): void {
+        const el = this.guideEl;
+        while (el.firstChild) el.removeChild(el.firstChild);
+        el.style.display = "none";
+        if (!this.isEditing() || this.formatMode || !this.s.guide || !this.canInteract || !this.modelo || W < 420 || H < 260) return;
+        const hc = this.hc();
+        const blue = hc.on ? hc.sel : "#2B6CB0";
+        const fg = hc.on ? hc.fg : "#252423";
+        const muted = hc.on ? hc.fg : "#605E5C";
+        el.style.display = "block";
+        el.style.background = hc.on ? hc.bg : "#FFFFFF";
+        el.style.borderColor = blue;
+        el.style.color = fg;
+        el.setAttribute("role", "dialog");
+        el.setAttribute("aria-label", this.t("Guide_Title", "Setup guide"));
+        el.onclick = e => e.stopPropagation();
+        el.onpointerdown = e => e.stopPropagation();
+        el.onkeydown = e => e.stopPropagation();
+        const mk = (tag: string, cls: string, text?: string): HTMLElement => {
+            const n = document.createElement(tag); n.className = cls; if (text !== undefined) n.textContent = text; return n;
+        };
+        const button = (label: string, primary: boolean, act: () => void): HTMLButtonElement => {
+            const b = mk("button", "tcg-g-btn", label) as HTMLButtonElement;
+            b.type = "button";
+            b.style.borderColor = blue;
+            b.style.background = primary ? blue : "transparent";
+            b.style.color = primary ? (hc.on ? hc.bg : "#FFFFFF") : blue;
+            b.addEventListener("click", act);
+            return b;
+        };
+        const go = (n: number) => { this.guideStep = n; this.renderGuide(W, H); };
+        const finish = () => { this.guideStep = 1; this.persist("style", { guide: false }); };
+        const head = mk("div", "tcg-g-head");
+        const step = mk("div", "", this.t("Guide_Step", "Setup · step {0} of 3").replace("{0}", String(this.guideStep)));
+        step.style.color = blue;
+        const close = mk("button", "tcg-g-close", "✕") as HTMLButtonElement;
+        close.type = "button";
+        close.title = this.t("Guide_Close", "Close the guide");
+        close.setAttribute("aria-label", close.title);
+        close.style.color = muted;
+        close.addEventListener("click", finish);
+        head.appendChild(step); head.appendChild(close);
+        el.appendChild(head);
+        const title = mk("div", "tcg-g-title");
+        el.appendChild(title);
+        const foot = mk("div", "tcg-g-foot");
+        const has = (role: string) => this.roleBound(role);
+        const objs: any = this.lastDv?.metadata?.objects ?? {};
+        const proChip = (parent: HTMLElement) => {
+            if (this.isPro) return;
+            const chip = mk("span", "tcg-g-chip", "Pro");
+            if (hc.on) { chip.style.background = "transparent"; chip.style.border = "1px solid " + fg; chip.style.color = fg; }
+            parent.appendChild(chip);
+        };
+        if (this.guideStep === 1) {
+            title.textContent = this.t("Guide_Fields", "Your data");
+            const row = (done: boolean, name: string, why: string, pro = false) => {
+                const f = mk("div", "tcg-g-item");
+                const mark = mk("span", "", done ? "✓" : "○");
+                mark.setAttribute("aria-label", done ? this.t("Guide_Done", "added") : this.t("Guide_Todo", "not added"));
+                mark.style.color = done ? (hc.on ? fg : "#107C10") : muted;
+                const txt = mk("span", "");
+                txt.appendChild(mk("b", "", name));
+                if (pro) proChip(txt);
+                txt.appendChild(document.createTextNode(" — " + why));
+                txt.style.color = done ? muted : fg;
+                f.appendChild(mark); f.appendChild(txt);
+                el.appendChild(f);
+            };
+            row(has("group"), this.t("Role_group", "Group"), this.t("Guide_GroupWhy", "project, phase…: collapsible summary rows"));
+            row(has("taskId"), this.t("Role_taskId", "Task ID"), this.t("Guide_TaskIdWhy", "keeps tasks with the same name apart; Predecessors use it"));
+            row(has("progress"), this.t("Role_progress", "% Complete"), this.t("Guide_ProgressWhy", "the done part of each bar, 0–1 or 0–100"));
+            row(has("milestone"), this.t("Role_milestone", "Milestone"), this.t("Guide_MilestoneWhy", "rows drawn as a diamond on their date"));
+            row(has("work"), this.t("Role_work", "Work"), this.t("Guide_WorkWhy", "hours or days per task: weights the % of each group"));
+            row(has("baselineStart") || has("baselineEnd"), this.t("Guide_Baseline", "Baseline start / end"), this.t("Guide_BaselineWhy", "the approved plan under each bar, with the slip in days"), true);
+            row(has("predecessors"), this.t("Role_predecessors", "Predecessors"), this.t("Guide_PredWhy", "arrows between tasks and the critical path"), true);
+            const note = mk("div", "tcg-g-note", this.t("Guide_Wells", "Drag the fields into the field wells; this list updates by itself."));
+            note.style.color = muted;
+            el.appendChild(note);
+            foot.appendChild(button(this.t("Guide_Next", "Next"), true, () => go(2)));
+        } else if (this.guideStep === 2) {
+            title.textContent = this.t("Guide_TryTitle", "Try it on your data");
+            const style = PRO_STYLES.indexOf(String(objs.style?.template ?? "")) >= 0;
+            const crit = objs.dependencies?.critical !== false;
+            const slip = objs.baseline?.slipColumn === true;
+            const weekends = objs.timeline?.weekends !== false && this.s.weekends;
+            const fit = this.s.fitToFrame;
+            const tries: [string, string, boolean, boolean, boolean, () => void, string][] = [
+                [this.t("Guide_TryStyles", "Collection styles"), this.t("Guide_TryStylesWhy", "six looks shared with KPI Card, Pareto and the rest of TCViz"),
+                    true, style, true, () => this.persist("style", { template: style ? "clean" : "boardroom" }), ""],
+                [this.t("Guide_TryCritical", "Critical path"), this.t("Guide_TryCriticalWhy", "the chain of tasks that sets the finish date, outlined"),
+                    true, has("predecessors") && crit, has("predecessors"), () => this.persist("dependencies", { critical: !crit, show: true }),
+                    this.t("Guide_NeedsPred", "add Predecessors first")],
+                [this.t("Guide_TrySlip", "Slip column"), this.t("Guide_TrySlipWhy", "days behind plan for every task and group, in the grid"),
+                    true, (has("baselineStart") || has("baselineEnd")) && slip, has("baselineStart") || has("baselineEnd"),
+                    () => this.persist("baseline", { slipColumn: !slip }), this.t("Guide_NeedsBaseline", "add Baseline start / end first")],
+                [this.t("Guide_TryFit", "Fit to frame"), this.t("Guide_TryFitWhy", "the whole plan fits the visual, ready for PowerPoint or PDF"),
+                    false, fit, true, () => this.persist("layout", { fitToFrame: !fit }), ""],
+                [this.t("Guide_TryWeekends", "Shade weekends"), this.t("Guide_TryWeekendsWhy", "see at a glance which days are not working days"),
+                    false, weekends, true, () => this.persist("timeline", { weekends: !weekends }), ""],
+            ];
+            for (const [name, why, pro, on, possible, act, missing] of tries) {
+                const f = mk("div", "tcg-g-try");
+                const txt = mk("span", "");
+                txt.appendChild(mk("b", "", name));
+                if (pro) proChip(txt);
+                txt.appendChild(document.createTextNode(" — " + (possible ? why : missing)));
+                txt.style.color = possible ? fg : muted;
+                const b = button(on ? this.t("Guide_On", "On") : this.t("Guide_Try", "Try"), on, act);
+                b.setAttribute("aria-pressed", String(on));
+                if (!possible) { b.disabled = true; b.style.opacity = "0.45"; b.style.cursor = "default"; }
+                f.appendChild(txt); f.appendChild(b);
+                el.appendChild(f);
+            }
+            if (!this.isPro) {
+                const note = mk("div", "tcg-g-note", this.t("Guide_TryNote", "Without a licence Pro features show under a watermark while you edit; reading view shows the free chart."));
+                note.style.color = muted;
+                el.appendChild(note);
+            }
+            foot.appendChild(button(this.t("Guide_Back", "Back"), false, () => go(1)));
+            foot.appendChild(button(this.t("Guide_Next", "Next"), true, () => go(3)));
+        } else {
+            title.textContent = this.t("Guide_Style", "Pick a style");
+            const current = String(objs.style?.template ?? "clean");
+            const grid = mk("div", "tcg-g-grid");
+            const names: [string, string][] = [["clean", this.t("Enum_tpl_clean", "Report theme")],
+                ...PRO_STYLES.map(k => [k, this.t("Enum_tpl_" + k, k.charAt(0).toUpperCase() + k.slice(1) + " (Pro)")] as [string, string])];
+            for (const [name, label] of names) {
+                const chip = mk("button", "tcg-g-tpl") as HTMLButtonElement;
+                chip.type = "button";
+                chip.setAttribute("aria-pressed", String(name === current));
+                chip.style.borderColor = name === current ? blue : (hc.on ? hc.fg : "#C8C6C4");
+                chip.style.borderWidth = name === current ? "2px" : "1px";
+                chip.appendChild(this.miniGantt(name, hc.on));
+                chip.appendChild(mk("div", "", this.isPro ? label.replace(/\s*\(Pro\)\s*$/, "") : label));
+                chip.addEventListener("click", () => this.persist("style", { template: name }));
+                grid.appendChild(chip);
+            }
+            el.appendChild(grid);
+            foot.appendChild(button(this.t("Guide_Back", "Back"), false, () => go(2)));
+            foot.appendChild(button(this.t("Guide_Finish", "Finish"), true, finish));
+        }
+        el.appendChild(foot);
+    }
+
+    /** Miniatura de un estilo: tres barras escalonadas y un hito, con los colores y el fondo del estilo. */
+    private miniGantt(name: string, hc: boolean): SVGSVGElement {
+        const tok = STYLE_TOKENS[name];
+        const svg = el("svg", { width: 64, height: 36, "aria-hidden": "true" });
+        if (tok && !hc) svg.style.background = tok.grad ?? tok.bg;
+        const fgc = this.hc().fg;
+        const cols = tok ? tok.series : [0, 1, 2].map(i => this.themeColor("tcviz-mini-" + i, i));
+        [[4, 5, 24, 0], [18, 14, 30, 1], [34, 23, 18, 2]].forEach(([x, y, w, i]) =>
+            el("rect", { x, y, width: w, height: 6, rx: 1.5, fill: hc ? "none" : cols[i % cols.length], stroke: hc ? fgc : "none" }, svg));
+        const mc = hc ? fgc : (tok ? tok.series[2 % tok.series.length] : cols[2]);
+        el("path", { d: "M58,26 L61,29 L58,32 L55,29 Z", fill: hc ? "none" : mc, stroke: hc ? fgc : "none" }, svg);
+        return svg;
+    }
+
+    /** Guardar un ajuste desde un clic del asistente. */
+    private persist(objectName: string, properties: any): void {
+        this.host.persistProperties({ merge: [{ objectName, selector: null as any, properties }] });
     }
 
     /** ¿El grupo sale plegado ahora por "Fit to frame" (no por el usuario)? */
