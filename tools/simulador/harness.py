@@ -34,7 +34,7 @@ window.powerbi = { visuals: { plugins: {} }, extensibility: {} };
   createLocalizationManager(){ return { getDisplayName(k){ return k; } }; },
   tooltipService: { show(o){ window.__tip = o; }, move(){}, hide(){} },
   subSelectionService: { subSelect(){}, updateRegionOutlines(){} },
-  hostCapabilities: { allowInteractions: true }, locale: 'en-US',
+  hostCapabilities: { allowInteractions: true }, locale: (window.__loc || 'en-US'),
   colorPalette: { isHighContrast:false, foreground:{value:'#252423'}, background:{value:'#FFFFFF'}, foregroundSelected:{value:'#1AEBFF'},
     foregroundNeutralSecondary:{value:'#605E5C'}, foregroundNeutralLight:{value:'#E1DFDD'}, backgroundNeutral:{value:'#E1DFDD'}, hyperlink:{value:'#118DFF'},
     getColor(k){ if (!(k in pmap)) pmap[k] = PAL[(pi++) % PAL.length]; return {value: pmap[k]}; } },
@@ -164,13 +164,14 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
             "categorical": {"categories": cats, "values": vals}}
 
 
-async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None):
+async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None):
     pg = await browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=dpr)
     errs = []
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
     pg.on("pageerror", lambda e: errs.append(str(e)))
     await pg.set_content(f"<html><body style='margin:0;background:#FFFFFF'><div id='host' style='position:relative;width:{W}px;height:{H}px;overflow:hidden'></div></body></html>")
     await pg.add_style_tag(path=CSS)
+    if loc: await pg.add_script_tag(content=f"window.__loc = '{loc}';")
     await pg.add_script_tag(content=STUB)
     await pg.add_script_tag(path=BUNDLE)
     await pg.evaluate("(g) => { window.__v = powerbi.visuals.plugins[g].create({ element: document.getElementById('host'), host: __host }); }", GUID)
@@ -246,6 +247,8 @@ async def main():
             return f
         await shot(b, "30_guide_2", guia(2), 1000, 560, accion=await paso(2))
         await shot(b, "31_guide_3", guia(3), 1000, 560, accion=await paso(3))
+        await shot(b, "32_es", dataview(L, deps=True, baseline=True, objects={"style": {"guide": True}}), 1000, 560, loc="es-ES")
+        await shot(b, "33_ja", dataview(L, deps=True, baseline=True), 1000, 560, loc="ja-JP")
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):
