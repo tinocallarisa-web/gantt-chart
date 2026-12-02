@@ -6,7 +6,7 @@ Estilo, cabecera y buscador: los de Word Cloud (certificado), como Treemap. El c
 cambiarla aquí y regenerar:   python tools/gen_docs.py
 Para OKviz: "conditional formatting (fx)" y "dynamic format strings" van escritos tal cual (KPI Card 2.2 los perdió
 por no estar escritos).
-Sin vídeo ni datos de ejemplo publicados todavía: VIDEO = "" omite la sección; no se enlaza ningún sample.
+Sin vídeo publicado todavía: VIDEO = "" omite la sección. Datos de ejemplo: Gantt_Dataset.xlsx del repo.
 """
 import io, json, os, re, html
 
@@ -21,16 +21,9 @@ SHOWN = "1.0" if VERSION.startswith("0.") else ".".join(VERSION.split(".")[:2])
 FECHA = "2 December 2026"
 VIDEO = ""
 
-# Sin CHANGELOG.md en el repo todavía: el registro vive aquí.
-CHANGES = [
-    ("1.0.0.0 — first release", [
-        "Gantt chart with a task grid and a time scale; Group up to 3 levels as collapsible summary rows.",
-        "Start/End or Duration in calendar days, end inclusive; % Complete in 0–1 or 0–100; milestones; Legend; Resource; Status date; Work.",
-        "Fit to frame for PowerPoint and PDF export, export guide line, status footer with the count of late tasks and data warnings.",
-        "Pro: Baseline start/end (plan vs actual and slip), Predecessors (finish-to-start arrows, broken links, critical path), Grid columns, six collection styles.",
-        "Conditional formatting (fx) on bar color, dynamic format strings, report page tooltips, keyboard navigation, high contrast, on-object formatting, 12 languages.",
-    ]),
-]
+# El registro de cambios es CHANGELOG.md: [(cabecera, [líneas])]
+_partes = re.split(r"^## ", io.open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read(), flags=re.M)[1:]
+CHANGES = [(p.partition("\n")[0].strip(), [l[2:].strip() for l in p.splitlines() if l.startswith("- ")]) for p in _partes]
 
 plantilla = io.open(os.path.join(WC, "privacy.html"), encoding="utf-8").read()
 HEAD = plantilla[:plantilla.index("<body>")]
@@ -328,6 +321,7 @@ templates.</p>
 <div class="card">
 <ol style="padding-left:20px;font-size:14px;color:var(--t2)">
 <li>Add <strong>{html.escape(NAME)}</strong> to the page. With no fields it shows a start screen with these steps.</li>
+<li>No plan at hand? Download the <a href="{REPO}/raw/main/Gantt_Dataset.xlsx">sample data</a>: a canning line project of a fictitious company, with every column the wells need.</li>
 <li>Drag the task name to <strong>Task</strong> and, if names can repeat, a unique id to <strong>Task ID</strong>.</li>
 <li>Drag Date columns to <strong>Start</strong> and <strong>End</strong> (or Start and <strong>Duration (days)</strong>). End is inclusive.</li>
 <li>Optional: project, phase… to <strong>Group</strong> (up to 3 fields), and <strong>% Complete</strong>, <strong>Milestone</strong>, <strong>Status date</strong>.</li>

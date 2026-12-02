@@ -1,0 +1,19 @@
+==========================================
+YOUTUBE TAGS — PASTE THIS BLOCK (under 500 characters)
+==========================================
+
+Power BI,Power BI custom visual,Gantt chart,Power BI Gantt chart,project plan,project timeline,plan vs actual,critical path,baseline,task dependencies,milestones,project management,project schedule,Gantt PowerPoint,AppSource,data visualization,TCViz,Gantt Chart by TCViz
+
+
+==========================================
+EXTRA TAGS (swap in by audience)
+==========================================
+
+Project offices:
+PMO report, project status report, steering committee, schedule variance, slack, work breakdown structure
+
+Operations and engineering:
+plant project, installation plan, commissioning, shutdown plan, product launch plan
+
+Power BI general:
+Power BI tutorial, Power BI tips, Power BI dashboard, export to PowerPoint, conditional formatting

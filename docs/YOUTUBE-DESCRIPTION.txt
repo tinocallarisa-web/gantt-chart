@@ -1,0 +1,86 @@
+==========================================
+TITLE (pick one)
+==========================================
+
+1. Gantt chart for Power BI: plan vs actual, critical path, and it fits on one slide
+2. Are we late? A Power BI Gantt chart that says by how much, and why
+3. Your Gantt chart loses half the plan in PowerPoint: make it fit
+4. Which task decides the end date? Critical path in Power BI
+
+(Recommended: 1 for the release video, 3 for a short.)
+
+
+==========================================
+YOUTUBE DESCRIPTION — FULL VIDEO
+==========================================
+
+The project meeting asks whether you are late, by how much, and which task decides the end. Gantt Chart by TCViz draws the plan inside Power BI with phases that collapse and exact dates, folds it until it fits on one slide, and with Pro compares it with the approved plan and outlines the critical path.
+
+Get it on Microsoft AppSource: https://marketplace.microsoft.com/en-us/product/tino_callarisa.gantt-chart-tcviz
+Documentation and FAQ: https://tinocallarisa-web.github.io/gantt-chart/support.html
+
+──────────────────────────────────────────
+CHAPTERS
+──────────────────────────────────────────
+0:00 Are we late, by how much, and which task decides?
+0:12 Phases that fold, and the whole plan on one slide
+0:25 Pro: plan vs actual and the slip in days
+0:38 Pro: critical path and slack
+0:48 Pro: six collection styles
+1:00 Try Pro before you buy; Free and Pro
+
+──────────────────────────────────────────
+WHAT IT DOES
+──────────────────────────────────────────
+✅ Up to three group levels, each a summary row you can collapse
+✅ Calendar days with the end day included; no shift with the time zone or daylight saving
+✅ % of each group weighted by duration, or by the hours you put in Work
+✅ Milestones, today line or your own status date, late tasks marked
+✅ Fit to frame: groups fold until the plan fits, ready for PowerPoint or PDF
+✅ Tasks without dates or with an end before the start are counted, not hidden
+✅ Conditional formatting (fx) on the bars, dynamic format strings, twelve languages
+✅ Click to filter, highlight, drilldown, report page tooltips, keyboard navigation and high contrast
+✅ No network requests: everything is computed inside your report
+
+──────────────────────────────────────────
+FREE AND PRO
+──────────────────────────────────────────
+FREE — a complete Gantt chart:
+• Groups, progress, milestones, status date, late tasks, fit to frame and the data warnings
+• Report theme, the setup guide and the start screen
+
+PRO — how late, and why:
+• Plan vs actual with the slip in days
+• Dependencies, critical path and the slack of each task
+• Up to three extra grid columns
+• Six style templates
+
+Turn on a Pro feature while editing without a licence and it is drawn working on your own data, under a "Pro preview" watermark.
+
+──────────────────────────────────────────
+LINKS
+──────────────────────────────────────────
+Documentation: https://tinocallarisa-web.github.io/gantt-chart/support.html
+All TCViz visuals: https://tcviz.com
+Support: support@tcviz.com
+
+#PowerBI #GanttChart #ProjectManagement #PowerBITips
+
+
+==========================================
+SHORT (under 60 s) — DESCRIPTION
+==========================================
+
+Power BI exports only what is in view, so a long Gantt chart loses its last rows on the slide. Gantt Chart by TCViz folds the groups until the whole plan fits.
+Gantt Chart by TCViz: https://marketplace.microsoft.com/en-us/product/tino_callarisa.gantt-chart-tcviz
+
+#PowerBI #GanttChart #Shorts
+
+
+==========================================
+NOTE
+==========================================
+Video: C:\tcviz\marketing\videos\gantt-chart.mp4 (+ .srt). When it is uploaded, use only its canonical address,
+https://www.youtube.com/watch?v=<id>, in Partner Center, APPSOURCE-LISTING.md, CERTIFICATION-NOTES-SHORT.txt,
+WEBSITE-PRODUCT-PAGE.md and tools/gen_docs.py (VIDEO). The AppSource link works once the offer is published: check it then.
+If the video is recorded again, the chapters must be taken from the new .srt.
