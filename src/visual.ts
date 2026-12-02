@@ -578,7 +578,9 @@ export class Visual implements IVisual {
 
         this.criticaVisible = this.proActive && s.depCritical && this.modelo.tareas.some(t => t.holgura !== null);
         // Leyenda (con ruta crítica, explica el borde rojo aunque no haya campo Legend)
-        const conLeyenda = s.legend && (this.leyenda.length > 0 || this.criticaVisible);
+        // Con fx en las barras, los colores de la leyenda ya no corresponden: solo queda la ruta crítica.
+        const hayReglas = this.reglas.some(r => !!r);
+        const conLeyenda = s.legend && ((this.leyenda.length > 0 && !hayReglas) || this.criticaVisible);
         this.renderLegend(conLeyenda, s);
         // La leyenda ocupa 2 líneas de su texto y deja aire hasta el Gantt (arriba o abajo, según la posición).
         const legH = conLeyenda ? Math.ceil(px.leg * 2 + Math.max(4, px.leg * 0.8)) : 0;
@@ -875,6 +877,9 @@ export class Visual implements IVisual {
 
     private colorBarra(t: Tarea, s: Settings): string {
         if (this.hc().on) return this.hc().fg;
+        // fx (formato condicional) primero: es una elección explícita y antes la tapaba el color de la leyenda.
+        const regla = this.reglas[t.fila];
+        if (regla) return regla;
         const lg = this.leyendaDeFila[t.fila];
         if (lg !== null && lg !== undefined) {
             let c = this.colores.get(lg);
@@ -885,7 +890,7 @@ export class Visual implements IVisual {
             }
             return c;
         }
-        return this.reglas[t.fila] || s.barFill || this.themeColor("gantt-bar", 0);
+        return s.barFill || this.themeColor("gantt-bar", 0);
     }
 
     private pintarFila(svg: SVGSVGElement, chart: SVGGElement, f: Fila, i: number, s: Settings, late: Set<string>): void {
@@ -1318,7 +1323,7 @@ export class Visual implements IVisual {
         L.style.color = s.legColor || this.inkDim();
         L.style.height = Math.ceil(px.leg * 2) + "px";
         this.subSelectable(L, "legend", this.t("Obj_legend", "Legend"), powerbi.visuals.SubSelectionStylesType.Text);
-        for (const nombre of this.leyenda) {
+        for (const nombre of this.reglas.some(r => !!r) ? [] : this.leyenda) {
             const it = document.createElement("span");
             it.className = "tcg-leg-item";
             const sw = document.createElement("i");
