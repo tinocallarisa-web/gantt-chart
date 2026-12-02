@@ -54,6 +54,7 @@
   "Enum_density_normal": "Normaal",
   "Enum_density_relaxed": "Ruim",
   "Prop_layout_rowLines": "Rijlijnen",
+  "Prop_layout_drill": "Inzoomen in Groep",
   "Prop_layout_sort": "Rijen sorteren op",
   "Enum_sort_start": "Begindatum",
   "Enum_sort_name": "Naam",

@@ -422,6 +422,13 @@
             "bool": true
           }
         },
+        "drill": {
+          "displayName": "Drilldown in Group",
+          "displayNameKey": "Prop_layout_drill",
+          "type": {
+            "bool": true
+          }
+        },
         "sort": {
           "displayName": "Order rows by",
           "displayNameKey": "Prop_layout_sort",
@@ -1246,6 +1253,14 @@
   },
   "sorting": {
     "default": {}
+  },
+  "drilldown": {
+    "roles": [
+      "group"
+    ],
+    "canDisableDrill": {
+      "disabledByDefault": true
+    }
   },
   "supportsHighlight": true,
   "supportsLandingPage": true,

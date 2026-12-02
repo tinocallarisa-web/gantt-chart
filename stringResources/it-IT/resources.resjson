@@ -54,6 +54,7 @@
   "Enum_density_normal": "Normale",
   "Enum_density_relaxed": "Ampio",
   "Prop_layout_rowLines": "Linee di riga",
+  "Prop_layout_drill": "Drill-down in Gruppo",
   "Prop_layout_sort": "Ordina righe per",
   "Enum_sort_start": "Data di inizio",
   "Enum_sort_name": "Nome",

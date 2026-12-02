@@ -54,6 +54,7 @@
   "Enum_density_normal": "Normal",
   "Enum_density_relaxed": "Großzügig",
   "Prop_layout_rowLines": "Zeilenlinien",
+  "Prop_layout_drill": "Drilldown in Gruppe",
   "Prop_layout_sort": "Zeilen sortieren nach",
   "Enum_sort_start": "Anfangsdatum",
   "Enum_sort_name": "Name",

@@ -54,6 +54,7 @@
   "Enum_density_normal": "正常",
   "Enum_density_relaxed": "宽松",
   "Prop_layout_rowLines": "行线",
+  "Prop_layout_drill": "在分组中向下钻取",
   "Prop_layout_sort": "行排序依据",
   "Enum_sort_start": "开始日期",
   "Enum_sort_name": "名称",

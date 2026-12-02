@@ -54,6 +54,7 @@
   "Enum_density_normal": "Normalny",
   "Enum_density_relaxed": "Swobodny",
   "Prop_layout_rowLines": "Linie wierszy",
+  "Prop_layout_drill": "Drążenie w Grupie",
   "Prop_layout_sort": "Sortuj wiersze według",
   "Enum_sort_start": "Data początku",
   "Enum_sort_name": "Nazwa",

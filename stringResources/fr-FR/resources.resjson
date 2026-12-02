@@ -54,6 +54,7 @@
   "Enum_density_normal": "Normal",
   "Enum_density_relaxed": "Aéré",
   "Prop_layout_rowLines": "Lignes de séparation",
+  "Prop_layout_drill": "Exploration dans Groupe",
   "Prop_layout_sort": "Trier les lignes par",
   "Enum_sort_start": "Date de début",
   "Enum_sort_name": "Nom",

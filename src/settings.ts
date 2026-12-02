@@ -8,7 +8,7 @@ import { TEXT_DEFAULTS, ptToPx } from "./comun/tipografia";
 
 export interface Settings {
     template: string; guide: boolean;
-    fitToFrame: boolean; startCollapsed: string; density: string; rowLines: boolean; sort: "start" | "name" | "model";
+    fitToFrame: boolean; startCollapsed: string; density: string; rowLines: boolean; drill: boolean; sort: "start" | "name" | "model";
     unit: string; weekStart: string; fiscalMonth: number; weekends: boolean; gridlines: boolean;
     tlFont: string; tlSize: number; tlColor: string; tlBold: boolean;
     gridShow: boolean; gridWidth: number; showStart: boolean; showEnd: boolean; showProgress: boolean; showDuration: boolean;
@@ -31,7 +31,7 @@ export interface Px { tl: number; grid: number; bar: number; leg: number; foot: 
 
 export const DEFAULTS: Settings = {
     template: "clean", guide: true,
-    fitToFrame: true, startCollapsed: "none", density: "normal", rowLines: true, sort: "start",
+    fitToFrame: true, startCollapsed: "none", density: "normal", rowLines: true, drill: false, sort: "start",
     unit: "auto", weekStart: "iso", fiscalMonth: 1, weekends: true, gridlines: true,
     tlFont: "", tlSize: TEXT_DEFAULTS.axis, tlColor: "", tlBold: false,
     gridShow: true, gridWidth: 0, showStart: true, showEnd: true, showProgress: true, showDuration: false,
@@ -95,7 +95,7 @@ export function readSettings(objects: Objects, template?: string): Settings {
     };
     const s: Settings = {
         template: tplName, guide: pick("style", "guide", "guide"),
-        fitToFrame: pick("layout", "fitToFrame", "fitToFrame"), startCollapsed: pick("layout", "startCollapsed", "startCollapsed"),
+        fitToFrame: pick("layout", "fitToFrame", "fitToFrame"), startCollapsed: pick("layout", "startCollapsed", "startCollapsed"), drill: pick("layout", "drill", "drill"),
         density: pick("layout", "density", "density"), rowLines: pick("layout", "rowLines", "rowLines"), sort: pick("layout", "sort", "sort"),
         unit: pick("timeline", "unit", "unit"), weekStart: pick("timeline", "weekStart", "weekStart"),
         fiscalMonth: Number(pick("timeline", "fiscalMonth", "fiscalMonth")) || 1,

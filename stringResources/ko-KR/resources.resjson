@@ -54,6 +54,7 @@
   "Enum_density_normal": "보통",
   "Enum_density_relaxed": "넓게",
   "Prop_layout_rowLines": "행 선",
+  "Prop_layout_drill": "그룹에서 드릴다운",
   "Prop_layout_sort": "행 정렬 기준",
   "Enum_sort_start": "시작 날짜",
   "Enum_sort_name": "이름",
