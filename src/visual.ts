@@ -336,7 +336,9 @@ export class Visual implements IVisual {
     private sincronizarDrill(dv: DataView | undefined): void {
         const host = this.host as any;
         const apagado = (dv?.metadata as any)?.dataRoles?.isDrillDisabled;
-        this.drillActivo = apagado === false;
+        // Si Power BI no dice si el drill está activo (Desktop puede no mandar isDrillDisabled), manda el interruptor:
+        // sin esto, «ir al siguiente nivel» lo desplegaba todo (02-12-2026).
+        this.drillActivo = typeof apagado === "boolean" ? !apagado : this.s.drill;
         if (typeof host.setCanDrill !== "function" || typeof apagado !== "boolean") return;
         if (this.s.drill === apagado) host.setCanDrill(this.s.drill);   // quiere drill y está apagado, o al revés
     }
