@@ -136,8 +136,6 @@ export class Visual implements IVisual {
     private planVisible = false;
     /** Ruta crítica dibujada: Pro, interruptor encendido y dependencias con fechas. */
     private criticaVisible = false;
-    /** Drill de Power BI encendido en este update (metadata.dataRoles.isDrillDisabled === false). */
-    private drillActivo = false;
     /** Baseline puesto pero no es una columna de tipo Fecha (llegaría sumado): no se dibuja y se avisa en el pie. */
     private planNoFecha = false;
     /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
@@ -272,7 +270,6 @@ export class Visual implements IVisual {
             this.s = readSettings(dv?.metadata?.objects);
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
-            this.sincronizarDrill(dv);
             this.leer(dv);
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
             // Solo si cambian las tareas: guardar el plegado (persistProperties) también llega como update de datos,
@@ -292,19 +289,6 @@ export class Visual implements IVisual {
             this.events.renderingFailed(options, String(e));
             console.error("[Gantt]", e);
         }
-    }
-
-    /**
-     * Drill de Power BI sobre Group, apagado por defecto (canDisableDrill): con él apagado llegan todos los niveles y el
-     * árbol se pliega por su cuenta. Encendido desde Layout, Power BI da sus botones de profundizar y manda los niveles
-     * que el usuario abra; los resúmenes se siguen calculando desde las tareas, así que no salen totales falsos.
-     */
-    private sincronizarDrill(dv: DataView | undefined): void {
-        const host = this.host as any;
-        const apagado = (dv?.metadata as any)?.dataRoles?.isDrillDisabled;
-        this.drillActivo = apagado === false;
-        if (typeof host.setCanDrill !== "function" || typeof apagado !== "boolean") return;
-        if (this.s.drill === apagado) host.setCanDrill(this.s.drill);   // quiere drill y está apagado, o al revés
     }
 
     // ── Pro ───────────────────────────────────────────────────────────────────
@@ -474,21 +458,12 @@ export class Visual implements IVisual {
 
     /** Estado inicial: el guardado por el autor si es de esta misma opción de inicio; si no, la opción del panel. */
     private initPlegados(): void {
-        // Con drill: cada nivel que manda Power BI llega con sus tareas plegadas (Project → profundizar → Phase → abrir →
-        // Task), y se rehace en cada cambio de datos (profundizar o subir de nivel).
-        const base = this.drillActivo ? "drill|" + this.firma + "|" + this.s.sort : this.s.startCollapsed + "|" + this.s.sort;
+        const base = this.s.startCollapsed + "|" + this.s.sort;
         if (base === this.plegadosBase) return;
         this.plegadosBase = base;
         this.plegados.clear();
         this.plegadosDeFit.clear();
         this.desplegadoAMano = false;
-        if (this.drillActivo) {
-            if (!this.modelo) return;
-            const hondo = this.profundidad();
-            const walk = (g: Grupo) => { if (g.nivel === hondo) this.plegados.add(g.clave); else g.grupos.forEach(walk); };
-            this.modelo.raiz.grupos.forEach(walk);
-            return;
-        }
         try {
             const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
             if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); return; }
@@ -1687,7 +1662,6 @@ export class Visual implements IVisual {
                 dd("layout", "density", "Row height", s.density, [["compact", "Enum_density_compact", "Compact"], ["normal", "Enum_density_normal", "Normal"], ["relaxed", "Enum_density_relaxed", "Relaxed"]]),
                 dd("layout", "sort", "Order rows by", s.sort, [["start", "Enum_sort_start", "Start date"], ["name", "Enum_sort_name", "Name"], ["model", "Enum_sort_model", "Model order"]]),
                 tog("layout", "rowLines", "Row lines", s.rowLines),
-                tog("layout", "drill", "Drilldown in Group", s.drill),
             ]),
             card("timeline", "Time scale", [
                 dd("timeline", "unit", "Unit", s.unit, [["auto", "Enum_unit_auto", "Automatic"], ["day", "Enum_unit_day", "Day"], ["week", "Enum_unit_week", "Week"], ["month", "Enum_unit_month", "Month"], ["quarter", "Enum_unit_quarter", "Quarter"], ["year", "Enum_unit_year", "Year"]]),
