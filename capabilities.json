@@ -1206,6 +1206,21 @@
         }
       }
     },
+    "general": {
+      "displayName": "General",
+      "displayNameKey": "Obj_general",
+      "properties": {
+        "formatString": {
+          "displayName": "Format string",
+          "displayNameKey": "Prop_general_formatString",
+          "type": {
+            "formatting": {
+              "formatString": true
+            }
+          }
+        }
+      }
+    },
     "state": {
       "displayName": "State",
       "displayNameKey": "Obj_state",

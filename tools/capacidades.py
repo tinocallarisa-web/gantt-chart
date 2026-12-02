@@ -50,6 +50,7 @@ T = {"text": True}
 C = {"fill": {"solid": {"color": True}}}
 F = {"formatting": {"fontFamily": True}}
 S = {"formatting": {"fontSize": True}}
+FS = {"formatting": {"formatString": True}}
 
 
 def E(*items):
@@ -167,6 +168,11 @@ OBJETOS = {
         ("color", C, "Color"),
     ]),
     # Estado guardado por el visual (no sale en el panel): grupos plegados por el autor.
+    # Formato dinámico (OKviz F11 = supportsDynamicFormatStrings): el visual ya lee objects[i].general.formatString
+    # de cada valor; declararlo es lo que lo hace visible. No sale en el panel.
+    "general": ("General", [
+        ("formatString", FS, "Format string"),
+    ]),
     "state": ("State", [
         ("collapsed", T, "Collapsed groups"),
     ]),

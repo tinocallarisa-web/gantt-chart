@@ -254,6 +254,7 @@ async def main():
         tcol["objects"] = [({"bars": {"fill": {"solid": {"color": "#C4314B"}}}} if (f["prog"] or 0) < 1 else
                             {"bars": {"fill": {"solid": {"color": "#107C10"}}}}) for f in L]   # regla: hecho verde, pendiente rojo
         await shot(b, "34_fx_rule", dvfx, 1000, 560)
+        await shot(b, "35_label_pct", dataview(L, legend=True, deps=True, baseline=True, work=True, objects={"bars": {"labelContent": "progress"}, "style": {"template": "ledger"}}), 1100, 620)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

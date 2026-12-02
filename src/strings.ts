@@ -103,6 +103,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "Estado",
         "UI_Tasks": "Tareas",
         "UI_Today": "Hoy",
+        "UI_Truncated": "Se muestran las primeras {0} filas que envió Power BI.",
         "UI_Weighted": "(ponderado por duración)",
         "UI_WeightedWork": "(ponderado por {0})",
         "UI_WorkBehind": "Trabajo por detrás del plan"
@@ -205,6 +206,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_SlipLate": "{0} dias atrasada em relação ao plano",
         "UI_Tasks": "Tarefas",
         "UI_Today": "Hoje",
+        "UI_Truncated": "Mostrando as primeiras {0} linhas enviadas pelo Power BI.",
         "UI_Weighted": "(ponderado pela duração)",
         "UI_WeightedWork": "(ponderado por {0})",
         "UI_WorkBehind": "Trabalho atrasado em relação ao plano"
@@ -308,6 +310,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "Statut",
         "UI_Tasks": "Tâches",
         "UI_Today": "Aujourd’hui",
+        "UI_Truncated": "Affichage des {0} premières lignes envoyées par Power BI.",
         "UI_Weighted": "(pondéré par la durée)",
         "UI_WeightedWork": "(pondéré par {0})",
         "UI_WorkBehind": "Travail en retard sur le planning"
@@ -411,6 +414,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_SlipLate": "{0} Tage hinter dem Plan",
         "UI_Tasks": "Vorgänge",
         "UI_Today": "Heute",
+        "UI_Truncated": "Es werden die ersten {0} Zeilen angezeigt, die Power BI gesendet hat.",
         "UI_Weighted": "(nach Dauer gewichtet)",
         "UI_WeightedWork": "(gewichtet nach {0})",
         "UI_WorkBehind": "Arbeit im Verzug"
@@ -515,6 +519,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "Stato",
         "UI_Tasks": "Attività",
         "UI_Today": "Oggi",
+        "UI_Truncated": "Vengono mostrate le prime {0} righe inviate da Power BI.",
         "UI_Weighted": "(ponderato per durata)",
         "UI_WeightedWork": "(ponderato per {0})",
         "UI_WorkBehind": "Lavoro in ritardo sul piano"
@@ -617,6 +622,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_SlipLate": "{0} dagen achter op planning",
         "UI_Tasks": "Taken",
         "UI_Today": "Vandaag",
+        "UI_Truncated": "De eerste {0} rijen die Power BI stuurde, worden getoond.",
         "UI_Weighted": "(gewogen naar duur)",
         "UI_WeightedWork": "(gewogen naar {0})",
         "UI_WorkBehind": "Werk achter op planning"
@@ -719,6 +725,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_SlipLate": "{0} dni za planem",
         "UI_Tasks": "Zadania",
         "UI_Today": "Dzisiaj",
+        "UI_Truncated": "Pokazano pierwsze {0} wierszy wysłanych przez Power BI.",
         "UI_Weighted": "(ważone czasem trwania)",
         "UI_WeightedWork": "(ważone przez {0})",
         "UI_WorkBehind": "Praca opóźniona względem planu"
@@ -823,6 +830,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "ステータス",
         "UI_Tasks": "タスク",
         "UI_Today": "今日",
+        "UI_Truncated": "Power BI が送信した最初の {0} 行を表示しています。",
         "UI_Weighted": "(期間で加重)",
         "UI_WeightedWork": "({0} で加重)",
         "UI_WorkBehind": "計画より遅れている作業"
@@ -927,6 +935,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "状态",
         "UI_Tasks": "任务",
         "UI_Today": "今天",
+        "UI_Truncated": "显示 Power BI 发送的前 {0} 行。",
         "UI_Weighted": "(按工期加权)",
         "UI_WeightedWork": "(按 {0} 加权)",
         "UI_WorkBehind": "落后于计划的工时"
@@ -1031,6 +1040,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_Status": "상태",
         "UI_Tasks": "작업",
         "UI_Today": "오늘",
+        "UI_Truncated": "Power BI가 보낸 처음 {0}개 행을 표시합니다.",
         "UI_Weighted": "(기간 가중)",
         "UI_WeightedWork": "({0} 가중)",
         "UI_WorkBehind": "계획 대비 지연 작업량"
@@ -1133,6 +1143,7 @@ export const STRINGS: Record<string, Record<string, string>> = {
         "UI_SlipLate": "{0} dias atrasada em relação ao plano",
         "UI_Tasks": "Tarefas",
         "UI_Today": "Hoje",
+        "UI_Truncated": "Mostrando as primeiras {0} linhas enviadas pelo Power BI.",
         "UI_Weighted": "(ponderado pela duração)",
         "UI_WeightedWork": "(ponderado por {0})",
         "UI_WorkBehind": "Trabalho atrasado em relação ao plano"

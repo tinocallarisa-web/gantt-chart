@@ -140,6 +140,11 @@ export class Visual implements IVisual {
     private criticaVisible = false;
     /** Baseline puesto pero no es una columna de tipo Fecha (llegaría sumado): no se dibuja y se avisa en el pie. */
     private planNoFecha = false;
+    /** fetchMoreData: filas recibidas por ronda y tope de rondas (patrón del Treemap); truncadas = lo que no llegó entero. */
+    private lastFetchCount = 0;
+    private fetchRounds = 0;
+    private truncatedAt = 0;
+    private readonly MAX_FETCH_ROUNDS = 20;
     /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
     private plegadosVista = new Set<string>();
     /** Plegados que puso Fit y se fijaron al abrir un grupo a mano: Fit los recupera cuando cambian los datos. */
@@ -273,6 +278,11 @@ export class Visual implements IVisual {
             this.s = readSettings(dv?.metadata?.objects);
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
+            if (dv && this.streamSegments(options, dv)) {
+                // Se ha pedido el siguiente bloque: Power BI vuelve a llamar a update() con todo junto.
+                this.events.renderingFinished(options);
+                return;
+            }
             this.leer(dv);
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
             // Solo si cambian las tareas: guardar el plegado (persistProperties) también llega como update de datos,
@@ -292,6 +302,27 @@ export class Visual implements IVisual {
             this.events.renderingFailed(options, String(e));
             console.error("[Gantt]", e);
         }
+    }
+
+    private get isDesktop(): boolean {
+        const env = Number((this.host as any)?.hostEnv);
+        return isFinite(env) && env > 0 ? (env & 4) !== 0 : false;
+    }
+
+    /** Más de 30.000 filas: pide el siguiente bloque (fuera de Desktop, hasta 20 rondas). Si no llega todo, el pie lo dice. */
+    private streamSegments(options: VisualUpdateOptions, dv: DataView): boolean {
+        const op = (options as any).operationKind;
+        if (op !== 1 && op !== 2) { this.lastFetchCount = 0; this.fetchRounds = 0; }
+        this.truncatedAt = 0;
+        if (!dv.metadata?.segment) return false;
+        const loaded = dv.categorical?.categories?.[0]?.values?.length ?? 0;
+        if (!this.isDesktop && loaded > this.lastFetchCount && this.fetchRounds < this.MAX_FETCH_ROUNDS) {
+            this.lastFetchCount = loaded;
+            this.fetchRounds++;
+            if (this.host.fetchMoreData(true)) return true;
+        }
+        this.truncatedAt = loaded;
+        return false;
     }
 
     // ── Pro ───────────────────────────────────────────────────────────────────
@@ -1379,6 +1410,7 @@ export class Visual implements IVisual {
             const h = this.horasAtrasadas(m.raiz);
             partes.push(this.textoRetraso(m.raiz.desvio) + (h ? " · " + this.t("UI_HoursBehind", "{0} behind").replace("{0}", h) : ""));
         }
+        if (this.truncatedAt) partes.push(this.t("UI_Truncated", "Showing the first {0} rows Power BI sent.").replace("{0}", String(this.truncatedAt)));
         if (m.cuentas.sinEsfuerzo) partes.push(this.t("UI_NNoWork", "{0} without Work (weight 0)").replace("{0}", String(m.cuentas.sinEsfuerzo)));
         if (this.planNoFecha) partes.push(this.t("UI_PlanNotDate", "Baseline must be a Date column"));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
