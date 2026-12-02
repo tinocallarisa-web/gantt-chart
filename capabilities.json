@@ -187,8 +187,8 @@
         "categories": {
           "select": [
             {
-              "bind": {
-                "to": "group"
+              "for": {
+                "in": "group"
               }
             },
             {
@@ -271,13 +271,13 @@
               }
             },
             {
-              "bind": {
-                "to": "gridColumns"
+              "for": {
+                "in": "gridColumns"
               }
             },
             {
-              "bind": {
-                "to": "tooltips"
+              "for": {
+                "in": "tooltips"
               }
             }
           ]

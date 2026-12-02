@@ -35,6 +35,10 @@ ROLES = [
 MAX = {"task": 1, "taskId": 1, "group": 3, "start": 1, "end": 1, "duration": 1, "progress": 1, "milestone": 1,
        "legend": 1, "resource": 1, "statusDate": 1, "predecessors": 1, "baselineStart": 1, "baselineEnd": 1,
        "gridColumns": 3, "tooltips": 10}
+def enlazar(r):
+    return {"for": {"in": r}} if MAX.get(r, 1) > 1 else {"bind": {"to": r}}
+
+
 CATEGORIAS = ["group", "task", "taskId", "milestone", "legend", "resource", "predecessors"]
 VALORES = ["start", "end", "duration", "progress", "milestone", "statusDate", "baselineStart", "baselineEnd",
            "gridColumns", "tooltips"]
@@ -194,9 +198,11 @@ def construir():
         "dataViewMappings": [{
             "conditions": [{r: {"max": m} for r, m in MAX.items()}],
             "categorical": {
-                "categories": {"select": [{"bind": {"to": r}} for r in CATEGORIAS],
+                # Pozos de varios campos con "for in": con "bind", Power BI descartó Phase de Group (Project + Phase +
+                # Owner + Predecessors, Desktop 02-12-2026: llegaban 6 categorías y GROUP solo con Project).
+                "categories": {"select": [enlazar(r) for r in CATEGORIAS],
                                "dataReductionAlgorithm": {"window": {"count": 30000}}},
-                "values": {"select": [{"bind": {"to": r}} for r in VALORES]},
+                "values": {"select": [enlazar(r) for r in VALORES]},
             },
         }],
         "objects": objetos,
