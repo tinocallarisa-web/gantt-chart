@@ -134,6 +134,7 @@ export class Visual implements IVisual {
     private plegadosBase = "";
     private desplegadoAMano = false;
     private firma = "";
+    private fitAnterior = true;
     /** Plan frente a real dibujado en este pintado: Pro activo y alguna fecha de plan. */
     private planVisible = false;
     /** Ruta crítica dibujada: Pro, interruptor encendido y dependencias con fechas. */
@@ -290,8 +291,11 @@ export class Visual implements IVisual {
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
             // Solo si cambian las tareas: guardar el plegado (persistProperties) también llega como update de datos,
             // y reiniciar ahí volvía a plegar el grupo recién abierto (Desktop, 02-12-2026: hacían falta dos clics).
+            // También al encender «Fit to frame» en el panel: si estaba en pausa por un grupo abierto a mano, encenderlo no hacía nada.
             const firma = this.firmaDatos();
-            if (firma !== this.firma) {
+            const fitEncendido = this.s.fitToFrame && !this.fitAnterior;
+            this.fitAnterior = this.s.fitToFrame;
+            if (firma !== this.firma || fitEncendido) {
                 this.firma = firma;
                 this.desplegadoAMano = false;
                 this.plegadosDeFit.forEach(k => this.plegados.delete(k));

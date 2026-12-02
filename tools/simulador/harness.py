@@ -268,6 +268,20 @@ async def main():
         dvd2 = dataview(L, deps=True)
         dvd2["metadata"]["dataRoles"] = {"isDrillDisabled": False}         # «expandir todo un nivel»: Project + Phase
         await shot(b, "28_drill_phase", dvd2, 1100, 1200)
+        async def fit_reactivado(pg):
+            """Abrir un grupo a mano pausa Fit; apagarlo y encenderlo en el panel lo reactiva (02-12-2026)."""
+            pie = "() => document.querySelector('.tcg-foot').textContent"
+            await abrir_plegado_por_fit_simple(pg)
+            t1 = await pg.evaluate(pie)
+            for v in (False, True):
+                await pg.evaluate("(v) => { const o = __dvUlt.metadata.objects; o.layout = Object.assign({}, o.layout, {fitToFrame: v}); __v.update({dataViews:[__dvUlt], viewport: __vpUlt, type: 2, operationKind: 0, viewMode: 1}); }", v)
+            t2 = await pg.evaluate(pie)
+            print("    Fit pausado:", "paused" in t1, "| reactivado al encenderlo:", "paused" not in t2 and "folded" in t2)
+        async def abrir_plegado_por_fit_simple(pg):
+            k = await pg.evaluate("() => { const g = [...document.querySelectorAll('.tcg-rows g[data-k][aria-expanded=false]')][0]; return g.querySelector('.tcg-chev-hit').getAttribute('data-chev'); }")
+            await pg.evaluate("(k) => [...document.querySelectorAll('.tcg-chev-hit')].find(e => e.getAttribute('data-chev') === k).dispatchEvent(new MouseEvent('click', {bubbles: true}))", k)
+            await pg.wait_for_timeout(200)
+        await shot(b, "37_fit_reactivado", dataview(plan(300), status=True), 1100, 620, accion=fit_reactivado)
         await shot(b, "24_grid_cols", dataview(L, baseline=True, work=True, grid=True), 1100, 620)
         await shot(b, "25_grid_cols_wide", dataview(L, baseline=True, work=True, grid=True, objects={"grid": {"width": 60}}), 1100, 620)
         await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)
