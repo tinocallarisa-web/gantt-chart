@@ -223,6 +223,13 @@ async def main():
             await pg.wait_for_timeout(150)
             tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
             print("    tooltip Filler:", " | ".join(t for t in tip if t.startswith(("Slip", "Work", "Done"))))
+        async def holguras(pg):
+            for tid in ("T14", "T13", "T20", "T18", "T30"):
+                await pg.hover(f"g[data-k='t:id␟{tid}'] rect.tcg-hit", force=True)
+                await pg.wait_for_timeout(120)
+                tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
+                print("    ", tid, " | ".join(t for t in tip if t.startswith(("Task:", "Slack"))))
+        await shot(b, "26_critical", dataview(L, deps=True, baseline=True, legend=False, objects={"layout": {"fitToFrame": False}}), 1100, 900, accion=holguras)
         await shot(b, "24_grid_cols", dataview(L, baseline=True, work=True, grid=True), 1100, 620)
         await shot(b, "25_grid_cols_wide", dataview(L, baseline=True, work=True, grid=True, objects={"grid": {"width": 60}}), 1100, 620)
         await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)

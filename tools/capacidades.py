@@ -154,6 +154,8 @@ OBJETOS = {
         ("show", B, "Show arrows"),
         ("color", C, "Arrow color"),
         ("brokenColor", C, "Broken link color"),
+        ("critical", B, "Critical path"),
+        ("criticalColor", C, "Critical path color"),
     ]),
     "accessibility": ("Accessibility", [
         ("highContrast", E(("auto", "Enum_hc_auto", "Automatic (Windows setting)"), ("on", "Enum_hc_on", "On")), "High contrast"),

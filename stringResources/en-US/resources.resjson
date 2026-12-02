@@ -154,6 +154,8 @@
   "Prop_dependencies_show": "Show arrows",
   "Prop_dependencies_color": "Arrow color",
   "Prop_dependencies_brokenColor": "Broken link color",
+  "Prop_dependencies_critical": "Critical path",
+  "Prop_dependencies_criticalColor": "Critical path color",
   "Obj_accessibility": "Accessibility",
   "Prop_accessibility_highContrast": "High contrast",
   "Enum_hc_auto": "Automatic (Windows setting)",

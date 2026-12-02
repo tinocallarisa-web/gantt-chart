@@ -20,7 +20,7 @@ export interface Settings {
     legend: boolean; legendPos: string; legFont: string; legSize: number; legColor: string;
     footer: boolean; exportGuide: boolean; footFont: string; footSize: number; footColor: string;
     baseFill: string; showSlip: boolean; slipColumn: boolean;
-    depShow: boolean; depColor: string; depBroken: string;
+    depShow: boolean; depColor: string; depBroken: string; depCritical: boolean; critColor: string;
     hcMode: string; focusColor: string; focusWidth: number; minText: number;
     background: string;
     collapsed: string;
@@ -43,7 +43,7 @@ export const DEFAULTS: Settings = {
     legend: true, legendPos: "top", legFont: "", legSize: TEXT_DEFAULTS.legend, legColor: "",
     footer: true, exportGuide: true, footFont: "", footSize: TEXT_DEFAULTS.note, footColor: "",
     baseFill: "#A19F9D", showSlip: true, slipColumn: false,
-    depShow: true, depColor: "", depBroken: "#C4314B",
+    depShow: true, depColor: "", depBroken: "#C4314B", depCritical: true, critColor: "#C4314B",
     hcMode: "auto", focusColor: "#1F4E80", focusWidth: 2, minText: TEXT_DEFAULTS.minText,
     background: "",
     collapsed: "",
@@ -75,7 +75,7 @@ for (const k of PRO_STYLES) {
     TEMPLATES[k] = {
         barFill: t.series[0], groupFill: t.text, msFill: t.series[2], todayColor: t.down, lateColor: t.down,
         // El plan es referencia, no protagonista: el color de ejes aclarado hacia el fondo (en Ledger salía casi negro).
-        baseFill: mezclar(t.axis, t.bg, 0.5), depColor: t.axis, depBroken: t.down, focusColor: t.plan,
+        baseFill: mezclar(t.axis, t.bg, 0.5), depColor: t.axis, depBroken: t.down, critColor: t.down, focusColor: t.plan,
         tlColor: t.axis, gridColor: t.text, legColor: t.axis, footColor: t.axis,
     };
 }
@@ -121,6 +121,7 @@ export function readSettings(objects: Objects, template?: string): Settings {
         footFont: pick("footer", "fontFamily", "footFont"), footSize: pick("footer", "fontSize", "footSize"), footColor: pick("footer", "color", "footColor"),
         baseFill: pick("baseline", "fill", "baseFill"), showSlip: pick("baseline", "showSlip", "showSlip"), slipColumn: pick("baseline", "slipColumn", "slipColumn"),
         depShow: pick("dependencies", "show", "depShow"), depColor: pick("dependencies", "color", "depColor"), depBroken: pick("dependencies", "brokenColor", "depBroken"),
+        depCritical: pick("dependencies", "critical", "depCritical"), critColor: pick("dependencies", "criticalColor", "critColor"),
         hcMode: pick("accessibility", "highContrast", "hcMode"), focusColor: pick("accessibility", "focusColor", "focusColor"),
         focusWidth: pick("accessibility", "focusWidth", "focusWidth"), minText: pick("accessibility", "minTextSize", "minText"),
         background: pick("background", "color", "background"),

@@ -285,3 +285,23 @@ test("retraso heredado y añadido por tarea: la cadena suma el desvío final sin
     const sin = construir({ filas: 1, task: ["X"], start: [D(2027, 1, 1)], end: [D(2027, 1, 5)], planStart: [D(2027, 1, 1)], planEnd: [D(2027, 1, 3)] });
     assert.equal(sin.tareas[0].anadido, null);
 });
+
+test("ruta crítica: holgura 0 en la cadena que fija el fin; las demás, su margen en días", () => {
+    // A (1–10) y B (1–5) → C (11–20) → M (hito 21). D (1–3) suelta. Fin del proyecto: 21.
+    const m = construir({ filas: 5, task: ["A", "B", "C", "M", "D"], taskId: ["a", "b", "c", "m", "d"],
+        start: [D(2027, 3, 1), D(2027, 3, 1), D(2027, 3, 11), D(2027, 3, 21), D(2027, 3, 1)],
+        end: [D(2027, 3, 10), D(2027, 3, 5), D(2027, 3, 20), D(2027, 3, 21), D(2027, 3, 3)],
+        milestone: [null, null, null, "Yes", null], predecessors: [null, null, "a,b", "c", null] });
+    const h = (id: string) => m.tareas.find(x => x.id === id)!.holgura;
+    assert.equal(h("a"), 0);
+    assert.equal(h("c"), 0);
+    assert.equal(h("m"), 0);
+    assert.equal(h("b"), 5);                                  // podía acabar el 10 sin retrasar C
+    assert.equal(h("d"), 18);                                 // sin sucesoras: hasta el fin del proyecto
+    // Un ciclo no cuelga el cálculo
+    const ciclo = construir({ filas: 2, task: ["X", "Y"], taskId: ["x", "y"], start: [D(2027, 1, 1), D(2027, 1, 5)],
+        end: [D(2027, 1, 4), D(2027, 1, 8)], predecessors: ["y", "x"] });
+    assert.ok(ciclo.tareas.every(t => t.holgura !== null));
+    // Sin Predecessors: null
+    assert.equal(construir({ filas: 1, task: ["Z"], start: [D(2027, 1, 1)], end: [D(2027, 1, 2)] }).tareas[0].holgura, null);
+});

@@ -59,6 +59,9 @@ export interface Tarea {
      *  Sumando lo añadido a lo largo de una cadena sale el desvío final sin contar dos veces. null sin datos. */
     heredado: number | null;
     anadido: number | null;
+    /** Ruta crítica (con Predecessors): días que la tarea puede retrasar su fin sin mover el fin del proyecto.
+     *  0 (o menos, con enlaces incumplidos) = crítica. null sin dependencias o sin fechas. */
+    holgura: number | null;
 }
 
 export interface Grupo {
@@ -322,7 +325,7 @@ export function construir(e: Entrada): Modelo {
             fila: i, clave, id, nombre, ruta, inicio, fin, progreso, hito,
             predecesoras: e.predecessors ? partirPredecesoras(e.predecessors[i]) : [],
             resaltada: hayResalte && e.resalte![i] !== null && e.resalte![i] !== undefined,
-            avisos, planInicio, planFin, desvio, peso, heredado: null, anadido: null,
+            avisos, planInicio, planFin, desvio, peso, heredado: null, anadido: null, holgura: null,
         };
         const previa = vistas.get(clave);
         if (previa) {
@@ -385,6 +388,7 @@ export function construir(e: Entrada): Modelo {
             t.anadido = t.desvio - t.heredado;
         }
     }
+    if (e.predecessors) calcularHolguras(tareas, enlaces);
     let trasPlan = 0, hayPlan = false;
     for (const t of tareas) {
         if (t.planInicio !== null || t.planFin !== null) hayPlan = true;
@@ -424,4 +428,40 @@ export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number;
     const walk = (g: Grupo) => { g.tareas.forEach(sumar); g.grupos.forEach(walk); };
     if ("grupos" in x) walk(x); else sumar(x);
     return peso > 0 ? { hecho: hecho / peso, esperado: esperado / peso, peso } : null;
+}
+
+/**
+ * Ruta crítica sobre las fechas reales (previsión), enlaces fin→inicio:
+ *  - fin más tardío de una tarea = el que no retrasa a ninguna sucesora (inicio más tardío de la sucesora − 1 día, o el
+ *    mismo día si la tarea es un hito); sin sucesoras, el fin del proyecto;
+ *  - inicio más tardío = fin más tardío − duración + 1 (un hito: el mismo día);
+ *  - holgura = fin más tardío − fin real. 0 = crítica.
+ * Recursivo con memoria; un ciclo en las predecesoras se corta (la tarea del ciclo queda sin sucesora en esa rama).
+ */
+function calcularHolguras(tareas: Tarea[], enlaces: Enlace[]): void {
+    const con = tareas.filter(t => t.inicio !== null && t.fin !== null && t.fin >= t.inicio);
+    if (!con.length) return;
+    const finProyecto = Math.max(...con.map(t => t.fin as number));
+    const sucesoras = new Map<Tarea, Tarea[]>();
+    for (const l of enlaces) { const a = sucesoras.get(l.desde); if (a) a.push(l.hasta); else sucesoras.set(l.desde, [l.hasta]); }
+    const finTardio = new Map<Tarea, number>();
+    const enCurso = new Set<Tarea>();
+    const inicioTardio = (t: Tarea): number => {
+        const lf = calcular(t);
+        return t.hito ? lf : lf - duracion(t.inicio as Dia, t.fin as Dia) + 1;
+    };
+    const calcular = (t: Tarea): number => {
+        const ya = finTardio.get(t);
+        if (ya !== undefined) return ya;
+        enCurso.add(t);
+        let lf = finProyecto;
+        for (const s of sucesoras.get(t) ?? []) {
+            if (s.inicio === null || s.fin === null || s.fin < s.inicio || enCurso.has(s)) continue;
+            lf = Math.min(lf, inicioTardio(s) - (t.hito ? 0 : 1));
+        }
+        enCurso.delete(t);
+        finTardio.set(t, lf);
+        return lf;
+    };
+    for (const t of con) t.holgura = calcular(t) - (t.fin as number);
 }

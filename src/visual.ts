@@ -134,6 +134,8 @@ export class Visual implements IVisual {
     private firma = "";
     /** Plan frente a real dibujado en este pintado: Pro activo y alguna fecha de plan. */
     private planVisible = false;
+    /** Ruta crítica dibujada: Pro, interruptor encendido y dependencias con fechas. */
+    private criticaVisible = false;
     /** Baseline puesto pero no es una columna de tipo Fecha (llegaría sumado): no se dibuja y se avisa en el pie. */
     private planNoFecha = false;
     /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
@@ -569,8 +571,9 @@ export class Visual implements IVisual {
         const px = this.px;
         const hc = this.hc();
 
-        // Leyenda
-        const conLeyenda = s.legend && this.leyenda.length > 0;
+        this.criticaVisible = this.proActive && s.depCritical && this.modelo.tareas.some(t => t.holgura !== null);
+        // Leyenda (con ruta crítica, explica el borde rojo aunque no haya campo Legend)
+        const conLeyenda = s.legend && (this.leyenda.length > 0 || this.criticaVisible);
         this.renderLegend(conLeyenda, s);
         // La leyenda ocupa 2 líneas de su texto y deja aire hasta el Gantt (arriba o abajo, según la posición).
         const legH = conLeyenda ? Math.ceil(px.leg * 2 + Math.max(4, px.leg * 0.8)) : 0;
@@ -964,6 +967,11 @@ export class Visual implements IVisual {
             const d = s.msShape === "circle" ? "" : s.msShape === "flag"
                 ? `M${cx},${cy + r} V${cy - r} L${cx + r * 1.2},${cy - r * 0.55} L${cx},${cy - r * 0.1}`
                 : `M${cx},${cy - r} L${cx + r},${cy} L${cx},${cy + r} L${cx - r},${cy} Z`;
+            if (this.criticaVisible && this.esCritica(t!)) {
+                // Ruta crítica: un contorno alrededor del hito, en el color de la ruta.
+                const rr = r + 2.5;
+                el("path", { d: `M${cx},${cy - rr} L${cx + rr},${cy} L${cx},${cy + rr} L${cx - rr},${cy} Z`, fill: "none", stroke: hc.on ? hc.fg : s.critColor, "stroke-width": 1.8, class: "tcg-bar" }, gc);
+            }
             if (s.msShape === "circle") el("circle", { cx, cy, r: r * 0.8, fill: color, class: "tcg-bar" }, gc);
             else el("path", { d, fill: s.msShape === "flag" ? "none" : color, stroke: color, "stroke-width": s.msShape === "flag" ? 1.6 : 0, class: "tcg-bar" }, gc);
             finX = cx + r;
@@ -992,6 +1000,8 @@ export class Visual implements IVisual {
             const p = t!.progreso;
             el("rect", { x: x0, y: yb, width: w, height: barH, rx: Math.min(2, barH / 4), fill: hc.on ? hc.bg : color, "fill-opacity": hc.on ? 1 : (p === null ? 1 : 0.3),
                 stroke: invertida ? (hc.on ? hc.fg : s.lateColor) : color, "stroke-width": invertida ? 1.5 : 1, "stroke-dasharray": invertida ? "3 2" : "", class: "tcg-bar" }, gc);
+            if (this.criticaVisible && this.esCritica(t!))
+                el("rect", { x: x0 - 1.5, y: yb - 1.5, width: w + 3, height: barH + 3, rx: Math.min(3, barH / 3), fill: "none", stroke: hc.on ? hc.fg : s.critColor, "stroke-width": 1.8, class: "tcg-bar" }, gc);
             if (p !== null && p > 0) el("rect", { x: x0, y: yb, width: w * Math.min(1, Math.max(0, p)), height: barH, rx: Math.min(2, barH / 4), fill: color, class: "tcg-bar" }, gc);
             if (late.has(t!.clave)) {
                 const ly = el("text", { x: x1 + 3, y: cyB, "dominant-baseline": "central", fill: hc.on ? hc.fg : s.lateColor, "font-size": px.bar, "font-weight": 700, "font-family": bfont, class: "tcg-lbl" }, gc);
@@ -1003,6 +1013,8 @@ export class Visual implements IVisual {
         }
         void nombre;
     }
+
+    private esCritica(t: Tarea): boolean { return t.holgura !== null && t.holgura <= 0; }
 
     /** "+5 d" / "−3 d" / "0" (corto, para la barra y la columna). */
     private textoDesvio(d: number | null, conUnidad = true): string {
@@ -1099,7 +1111,7 @@ export class Visual implements IVisual {
             el("path", { d: "M0,0 L6,3 L0,6 Z", fill: c }, m);
         };
         const uid = "tcg" + this.uidMarcas;
-        flecha(uid + "a", color); flecha(uid + "b", roto);
+        flecha(uid + "a", color); flecha(uid + "b", roto); flecha(uid + "c", hc.on ? hc.fg : s.critColor);
         const g = el("g", { class: "tcg-deps", "pointer-events": "none" }, chart);
         for (const l of this.modelo!.enlaces) {
             const ya = posY.get(l.desde.clave), yb = posY.get(l.hasta.clave);
@@ -1107,12 +1119,13 @@ export class Visual implements IVisual {
             if (Math.max(ya, yb) < yIni - this.rowH || Math.min(ya, yb) > yFin + this.rowH) continue;
             if (l.desde.fin === null || l.hasta.inicio === null) continue;
             const xa = e.x(l.desde.fin + 1), xb = e.x(l.hasta.inicio);
-            const c = l.incumplido ? roto : color;
+            const critico = this.criticaVisible && this.esCritica(l.desde) && this.esCritica(l.hasta);
+            const c = l.incumplido ? roto : critico ? (hc.on ? hc.fg : s.critColor) : color;
             const r = 6;
             const d = xb - xa >= r * 2
                 ? `M${xa},${ya} H${xa + r} V${yb} H${xb - 1}`
                 : `M${xa},${ya} H${xa + r} V${ya + (yb > ya ? this.rowH / 2 : -this.rowH / 2)} H${xb - r} V${yb} H${xb - 1}`;
-            el("path", { d, fill: "none", stroke: c, "stroke-width": l.incumplido ? 1.6 : 1, "stroke-dasharray": l.incumplido ? "4 2" : "", "marker-end": `url(#${uid}${l.incumplido ? "b" : "a"})` }, g);
+            el("path", { d, fill: "none", stroke: c, "stroke-width": l.incumplido || critico ? 1.6 : 1, "stroke-dasharray": l.incumplido ? "4 2" : "", "marker-end": `url(#${uid}${l.incumplido ? "b" : critico ? "c" : "a"})` }, g);
         }
     }
 
@@ -1135,6 +1148,17 @@ export class Visual implements IVisual {
             sw.style.background = this.colorBarra(fake, s);
             it.appendChild(sw);
             it.appendChild(document.createTextNode(nombre));
+            L.appendChild(it);
+        }
+        if (this.criticaVisible) {
+            const it = document.createElement("span");
+            it.className = "tcg-leg-item";
+            const sw = document.createElement("i");
+            sw.style.background = "transparent";
+            sw.style.border = "2px solid " + (this.hc().on ? this.hc().fg : s.critColor);
+            sw.style.boxSizing = "border-box";
+            it.appendChild(sw);
+            it.appendChild(document.createTextNode(this.t("UI_CriticalPath", "Critical path")));
             L.appendChild(it);
         }
     }
@@ -1464,6 +1488,10 @@ export class Visual implements IVisual {
             const rec = this.recurso[t.fila];
             if (rec) items.push({ displayName: this.nombres.resource, value: rec });
             if (this.proActive && t.predecesoras.length) items.push({ displayName: this.t("Role_predecessors", "Predecessors"), value: t.predecesoras.join(", ") });
+            if (this.criticaVisible && t.holgura !== null)
+                items.push({ displayName: this.t("UI_Slack", "Slack"), value: t.holgura <= 0
+                    ? this.t("UI_SlackCritical", "None: on the critical path (a day late here delays the finish)")
+                    : this.t("UI_SlackDays", "{0} days before it delays the finish").replace("{0}", String(t.holgura)) });
             for (const tp of this.tips[t.fila] || []) items.push({ displayName: tp.name, value: tp.value });
             const late = t.fin !== null && t.fin < this.corte && t.progreso !== null && t.progreso < 0.9999;
             if (late) items.push({ displayName: "!", value: this.t("UI_Late", "Late: ended {0} days before the status date").replace("{0}", String(this.corte - t.fin!)) });
@@ -1692,6 +1720,8 @@ export class Visual implements IVisual {
                 tog("dependencies", "show", "Show arrows", s.depShow),
                 col("dependencies", "color", "Arrow color", s.depColor),
                 col("dependencies", "brokenColor", "Broken link color", s.depBroken),
+                tog("dependencies", "critical", "Critical path", s.depCritical),
+                col("dependencies", "criticalColor", "Critical path color", s.critColor),
             ]),
             card("baseline", "Plan vs actual (Pro)", [
                 col("baseline", "fill", "Baseline color", s.baseFill),

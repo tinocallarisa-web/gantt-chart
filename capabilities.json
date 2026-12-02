@@ -1119,6 +1119,24 @@
               }
             }
           }
+        },
+        "critical": {
+          "displayName": "Critical path",
+          "displayNameKey": "Prop_dependencies_critical",
+          "type": {
+            "bool": true
+          }
+        },
+        "criticalColor": {
+          "displayName": "Critical path color",
+          "displayNameKey": "Prop_dependencies_criticalColor",
+          "type": {
+            "fill": {
+              "solid": {
+                "color": true
+              }
+            }
+          }
         }
       }
     },
