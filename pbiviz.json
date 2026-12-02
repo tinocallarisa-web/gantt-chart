@@ -7,7 +7,8 @@
     "version": "0.1.0.0",
     "description": "Gantt chart by TCViz: plan on track, fits on the slide.",
     "supportUrl": "https://tinocallarisa-web.github.io/gantt-chart/support.html",
-    "gitHubUrl": "https://github.com/tinocallarisa-web/gantt-chart"
+    "gitHubUrl": "https://github.com/tinocallarisa-web/gantt-chart",
+    "privacyTermsLink": "https://tinocallarisa-web.github.io/gantt-chart/privacy.html"
   },
   "author": {
     "name": "TCViz",
