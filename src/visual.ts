@@ -502,7 +502,9 @@ export class Visual implements IVisual {
         const s = this.effective();
         this.root.style.background = hc.on ? hc.bg : (look ? (look.grad ?? look.bg) : (s.background || "transparent"));
         this.root.style.fontFamily = fontStack(look?.font ?? "");
-        this.stampEl.textContent = TEST_STAMP;
+        // Solo en builds de prueba: qué columnas llegan y a qué pozo (para diagnosticar en Desktop sin adivinar).
+        this.stampEl.textContent = TEST_STAMP ? TEST_STAMP + " · " + (this.lastDv?.metadata?.columns ?? [])
+            .map(c => Object.keys(c.roles ?? {}).join("+") + "=" + c.displayName).join(" | ") : "";
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
         this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
         const vacio = () => {
@@ -538,7 +540,8 @@ export class Visual implements IVisual {
         // Leyenda
         const conLeyenda = s.legend && this.leyenda.length > 0;
         this.renderLegend(conLeyenda, s);
-        const legH = conLeyenda ? Math.ceil(px.leg * 2) : 0;
+        // La leyenda ocupa 2 líneas de su texto y deja aire hasta el Gantt (arriba o abajo, según la posición).
+        const legH = conLeyenda ? Math.ceil(px.leg * 2 + Math.max(4, px.leg * 0.8)) : 0;
         // Cabecera de tiempo y pie
         const bandaH = Math.ceil(px.tl * 1.9);
         const footH = s.footer ? Math.ceil(px.foot * 2.2) : 0;
