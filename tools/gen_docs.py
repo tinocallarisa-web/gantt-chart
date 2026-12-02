@@ -186,7 +186,7 @@ FAQ = [
      "<p><strong>Fit to frame</strong> is on: when the rows do not fit the visual even at the smallest readable row height, it folds groups, "
      "the deepest level first, finished groups first and then the ones furthest from the status date. The footer says how many: "
      "\"3 groups folded to fit\". Expand any group by hand and Fit to frame pauses (the footer says so and a scroll bar appears); it resumes "
-     "when the data changes. Turn it off in <strong>Format → Layout</strong>.</p>"),
+     "when the data changes or when you turn it off and on in <strong>Format → Layout</strong>.</p>"),
     ("How do I export the plan to PowerPoint or PDF?",
      "<p>Power BI exports a picture of the visual at its size, so rows you would have to scroll to are not exported. Keep "
      "<strong>Fit to frame</strong> on: the whole plan fits the visual, and the footer says if groups were folded. While editing, if the plan still "
@@ -379,7 +379,7 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <ul>
 <li>Power BI exports to PowerPoint and PDF a picture of the visual at its size: rows below the scroll are left out.</li>
 <li><strong>Fit to frame</strong> (Layout, on by default) first lowers the row height to the smallest readable size, then folds groups — deepest level first, finished groups first, then those furthest from the status date — until the plan fits. The footer says \"N groups folded to fit\".</li>
-<li>If you expand a group by hand, your choice wins: Fit to frame pauses, a scroll bar appears and the footer says \"Fit to frame paused\". It resumes when the data changes.</li>
+<li>If you expand a group by hand, your choice wins: Fit to frame pauses, a scroll bar appears and the footer says \"Fit to frame paused\". It resumes when the data changes, or when you turn Fit to frame off and on.</li>
 <li>While editing, if the plan still needs a scroll bar, an <strong>export guide</strong> line marks where the export will end (Status footer → Export guide while editing).</li>
 <li>The <strong>status footer</strong> reads like \"Status 01 Dec 2026 · 84 tasks · 6 milestones · 6 late · 2 without dates\", and lists every data warning: no dates, one date only, end before start, repeated names (add Task ID), % out of range, mixed % scales, rows without Work, missing rows.</li>
 <li>The folding the author saves while editing is kept in the report. Folding done by a reader lasts only for that session.</li>
