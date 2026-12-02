@@ -230,6 +230,12 @@ async def main():
                 tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
                 print("    ", tid, " | ".join(t for t in tip if t.startswith(("Task:", "Slack"))))
         await shot(b, "26_critical", dataview(L, deps=True, baseline=True, legend=False, objects={"layout": {"fitToFrame": False}}), 1100, 900, accion=holguras)
+        dvd = dataview(L, groups=("proj",), deps=True)
+        dvd["metadata"]["dataRoles"] = {"isDrillDisabled": False}          # drill encendido, nivel Project
+        await shot(b, "27_drill_project", dvd, 1100, 1200)
+        dvd2 = dataview(L, deps=True)
+        dvd2["metadata"]["dataRoles"] = {"isDrillDisabled": False}         # «expandir todo un nivel»: Project + Phase
+        await shot(b, "28_drill_phase", dvd2, 1100, 1200)
         await shot(b, "24_grid_cols", dataview(L, baseline=True, work=True, grid=True), 1100, 620)
         await shot(b, "25_grid_cols_wide", dataview(L, baseline=True, work=True, grid=True, objects={"grid": {"width": 60}}), 1100, 620)
         await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)

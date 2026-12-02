@@ -136,6 +136,8 @@ export class Visual implements IVisual {
     private planVisible = false;
     /** Ruta crítica dibujada: Pro, interruptor encendido y dependencias con fechas. */
     private criticaVisible = false;
+    /** Drill de Power BI encendido en este update (metadata.dataRoles.isDrillDisabled === false). */
+    private drillActivo = false;
     /** Baseline puesto pero no es una columna de tipo Fecha (llegaría sumado): no se dibuja y se avisa en el pie. */
     private planNoFecha = false;
     /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
@@ -299,9 +301,9 @@ export class Visual implements IVisual {
      */
     private sincronizarDrill(dv: DataView | undefined): void {
         const host = this.host as any;
-        if (typeof host.setCanDrill !== "function" || !dv) return;
-        const apagado = (dv.metadata as any)?.dataRoles?.isDrillDisabled;
-        if (typeof apagado !== "boolean") return;
+        const apagado = (dv?.metadata as any)?.dataRoles?.isDrillDisabled;
+        this.drillActivo = apagado === false;
+        if (typeof host.setCanDrill !== "function" || typeof apagado !== "boolean") return;
         if (this.s.drill === apagado) host.setCanDrill(this.s.drill);   // quiere drill y está apagado, o al revés
     }
 
@@ -472,12 +474,21 @@ export class Visual implements IVisual {
 
     /** Estado inicial: el guardado por el autor si es de esta misma opción de inicio; si no, la opción del panel. */
     private initPlegados(): void {
-        const base = this.s.startCollapsed + "|" + this.s.sort;
+        // Con drill: cada nivel que manda Power BI llega con sus tareas plegadas (Project → profundizar → Phase → abrir →
+        // Task), y se rehace en cada cambio de datos (profundizar o subir de nivel).
+        const base = this.drillActivo ? "drill|" + this.firma + "|" + this.s.sort : this.s.startCollapsed + "|" + this.s.sort;
         if (base === this.plegadosBase) return;
         this.plegadosBase = base;
         this.plegados.clear();
         this.plegadosDeFit.clear();
         this.desplegadoAMano = false;
+        if (this.drillActivo) {
+            if (!this.modelo) return;
+            const hondo = this.profundidad();
+            const walk = (g: Grupo) => { if (g.nivel === hondo) this.plegados.add(g.clave); else g.grupos.forEach(walk); };
+            this.modelo.raiz.grupos.forEach(walk);
+            return;
+        }
         try {
             const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
             if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); return; }
