@@ -119,6 +119,8 @@ export class Visual implements IVisual {
     private leyendaDeFila: (string | null)[] = [];
     private recurso: (string | null)[] = [];
     private tips: { name: string; value: string }[][] = [];
+    /** Columnas extra de la rejilla (Pro): valor y texto por fila del DataView; sumable = agregación implícita aditiva. */
+    private extraCols: { nombre: string; valores: (number | null)[]; texto: string[]; sumable: boolean; formato: (x: number) => string }[] = [];
     private nombres = { task: "Task", start: "Start", end: "End", progress: "% Complete", duration: "Duration", work: "", resource: "Resource", groups: [] as string[] };
     private corte: Dia = hoy();
     private hayCorte = false;
@@ -350,6 +352,7 @@ export class Visual implements IVisual {
 
     private leer(dv: DataView | undefined): void {
         this.modelo = null; this.problema = ""; this.idsDeFila = []; this.claveDeId.clear(); this.tareaPorClave.clear();
+        this.extraCols = [];
         this.reglas = []; this.leyenda = []; this.leyendaDeFila = []; this.recurso = []; this.tips = []; this.colores.clear();
         const cat = dv?.categorical;
         const cats = (cat?.categories || []) as DataViewCategoryColumn[];
@@ -419,6 +422,20 @@ export class Visual implements IVisual {
             const rv = resCol ? resCol.values[i] : null;
             this.recurso.push(rv === null || rv === undefined ? null : String(rv));
             this.tips.push(tipCols.map(tc => ({ name: tc.source.displayName, value: fmt(tc, i) })).filter(x => x.value !== ""));
+        }
+        // Columnas extra (Pro). Solo se suman en los grupos las agregaciones implícitas aditivas (Suma, Recuento): una
+        // medida DAX propia puede ser un promedio o un %, y sumarla daría un número falso → «—».
+        const gIdx = (x: DataViewValueColumn) => ((x.source as any).rolesIndex?.["gridColumns"]?.[0] ?? 0) as number;
+        for (const gc of vals.filter(x => x.source.roles?.["gridColumns"]).sort((a, b) => gIdx(a) - gIdx(b)).slice(0, 3)) {
+            const vf = formatterFor(this.host as any, gc.source.format || "");
+            const valores: (number | null)[] = [], texto: string[] = [];
+            for (let i = 0; i < n; i++) {
+                const raw = gc.values[i];
+                valores.push(typeof raw === "number" && isFinite(raw) ? raw : null);
+                texto.push(fmt(gc, i));
+            }
+            this.extraCols.push({ nombre: gc.source.displayName, valores, texto, sumable: /^(Sum|Count|CountNonNull)\(/i.test(gc.source.queryName || ""),
+                formato: (x: number) => vf.format(x) });
         }
         for (const t of this.modelo.tareas) {
             this.tareaPorClave.set(t.clave, t);
@@ -612,7 +629,10 @@ export class Visual implements IVisual {
         const rp = this.planVisible ? this.modelo.rangoPlan : null;
         if (rp) { ini = Math.min(ini, rp.inicio); fin = Math.max(fin, rp.fin); }
         if (this.hayCorte && this.corte >= ini - 30 && this.corte <= fin + 30) { ini = Math.min(ini, this.corte); fin = Math.max(fin, this.corte); }
-        this.escala = construirEscala(ini, fin, this.chartW, {
+        // Con desvío visible, la escala deja a la derecha el sitio de «+NN d»: así cabe siempre detrás de la barra y
+        // no cae a la izquierda encima de la etiqueta (02-12-2026, rejilla ancha).
+        const reserva = this.planVisible && s.showSlip ? Math.ceil(this.medir("+99 " + this.t("UI_DayShort", "d"), px.bar, s.barFont, true) + 10) : 0;
+        this.escala = construirEscala(ini, fin, Math.max(40, this.chartW - reserva), {
             unidad: s.unit as Unidad | "auto", semanaDomingo: s.weekStart === "us", mesFiscal: s.fiscalMonth, locale: this.locale,
         }, px.tl / (9 * 4 / 3));
 
@@ -689,12 +709,29 @@ export class Visual implements IVisual {
                 valor: f => this.textoDesvio(f.tipo === "g" ? f.g!.desvio : f.t!.desvio, false),
                 color: f => { const d = f.tipo === "g" ? f.g!.desvio : f.t!.desvio; return d !== null && d > 0 ? (this.hc().on ? this.hc().fg : s.lateColor) : null; } });
         }
+        if (this.proActive) this.extraCols.forEach((ec, k) => {
+            // Tarea: el valor tal cual, con su formato. Grupo: la suma si es aditiva; si no, «—» (no se inventa un total).
+            const suma = (g: Grupo): string => {
+                if (!ec.sumable) return "—";
+                let t = 0, alguno = false;
+                const walk = (x: Grupo) => { for (const ta of x.tareas) { const v = ec.valores[ta.fila]; if (v !== null) { t += v; alguno = true; } } x.grupos.forEach(walk); };
+                walk(g);
+                return alguno ? ec.formato(t) : "";
+            };
+            const valor = (f: Fila) => f.tipo === "g" ? suma(f.g!) : ec.texto[f.t!.fila] ?? "";
+            let ancho = anchoTxt(ec.nombre, s.gridHeaderBold);
+            let nM = 0;
+            for (const tx of ec.texto) { if (nM++ > 4000) break; if (tx) ancho = Math.max(ancho, anchoTxt(tx)); }
+            if (ec.sumable) ancho = Math.max(ancho, anchoTxt(suma(this.modelo!.raiz), s.groupBold));
+            extra.push({ id: "gc" + k, titulo: ec.nombre, ancho: Math.ceil(ancho), alinear: "end", valor });
+        });
         if (s.showDuration) extra.push({ id: "duration", titulo: this.t("UI_DurShort", "Days"), ancho: Math.ceil(Math.max(anchoTxt("9999"), anchoTxt(this.t("UI_DurShort", "Days"), s.gridHeaderBold))), alinear: "end", valor: durDe });
         const tope = s.gridWidth > 0 ? W * s.gridWidth / 100 : W * 0.4;
         // Nombre con tope del 60 % de la rejilla; después se quitan columnas en orden Duration → End → Start → %.
         cols[0].ancho = Math.min(cols[0].ancho, Math.max(tope * 0.6, px.grid * 8));
         // Slip se pide a propósito: se quita después de las fechas.
-        const orden = ["duration", "end", "start", "slip", "progress"];
+        // Las columnas que el usuario pide a propósito (extra Pro, Slip) se quitan después de las fechas.
+        const orden = ["duration", "end", "start", "gc2", "gc1", "gc0", "slip", "progress"];
         let todas = cols.concat(extra);
         while (todas.reduce((a, c) => a + c.ancho, 0) > tope && todas.length > 1) {
             const quitar = orden.find(id => todas.some(c => c.id === id));

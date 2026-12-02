@@ -125,7 +125,7 @@ def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     return {"source": src, "values": vals}
 
 
-def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False, work=False):
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False, work=False, grid=False):
     D = lambda x: {"__d": x.isoformat()} if x is not None else None
     if sin_inicio:
         filas = [dict(f, start=None) if sin_inicio(f) else f for f in filas]
@@ -143,6 +143,10 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
     vals = [col("First Start", "Min(Plan.Start)", "start", [D(f["start"]) for f in filas], "D", True, True),
             col("First End", "Min(Plan.End)", "end", [D(f["end"]) for f in filas], "D", True, True),
             col("Sum of Progress", "Sum(Plan.Progress)", "progress", [f["prog"] for f in filas], "0%", True)]
+    if grid:
+        # Una suma implícita (se suma en los grupos) y una medida propia en % (no se suma: «—»).
+        vals.append(col("Sum of Work (h)", "Sum(Plan.Work (h))", "gridColumns", [f.get("work") for f in filas], "#,0", True))
+        vals.append(col("Cost var. %", "Plan.Cost var. %", "gridColumns", [round((f["id"] if isinstance(f["id"], int) else int(f["id"][1:])) % 7 * 0.013 - 0.03, 3) for f in filas], "0.0%", True))
     if work:
         vals.append(col("Sum of Work (h)", "Sum(Plan.Work (h))", "work", [f.get("work") for f in filas], "0", True))
     if baseline:
@@ -219,6 +223,8 @@ async def main():
             await pg.wait_for_timeout(150)
             tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
             print("    tooltip Filler:", " | ".join(t for t in tip if t.startswith(("Slip", "Work", "Done"))))
+        await shot(b, "24_grid_cols", dataview(L, baseline=True, work=True, grid=True), 1100, 620)
+        await shot(b, "25_grid_cols_wide", dataview(L, baseline=True, work=True, grid=True, objects={"grid": {"width": 60}}), 1100, 620)
         await shot(b, "23_behind_cols", dataview(L, deps=True, baseline=True, work=True, objects={"baseline": {"slipColumn": True}}), 1100, 620, accion=tip_fase)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
