@@ -61,13 +61,21 @@ export const STYLE_TOKENS: Record<string, StyleTokens> = {
     terrace: { bg: "#FBF5EC", text: "#3A2A1E", axis: "#7A6450", grid: "#E5D6C2", plan: "#5E7128", up: "#5E7128", down: "#B5372A", series: ["#B5532A", "#5E7128", "#B5782A", "#B5372A", "#C9A77E"] },
 };
 
+/** Mezcla dos #rrggbb (t = peso de b). */
+function mezclar(a: string, b: string, t: number): string {
+    const h = (x: string) => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16));
+    const [ca, cb] = [h(a), h(b)];
+    return "#" + ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
 /** Lo que cada estilo rellena si el usuario no lo ha tocado. "clean" = tema del informe (gratis, por defecto). */
 const TEMPLATES: Record<string, Partial<Settings>> = { clean: {} };
 for (const k of PRO_STYLES) {
     const t = STYLE_TOKENS[k];
     TEMPLATES[k] = {
         barFill: t.series[0], groupFill: t.text, msFill: t.series[2], todayColor: t.down, lateColor: t.down,
-        baseFill: t.axis, depColor: t.axis, depBroken: t.down, focusColor: t.plan,
+        // El plan es referencia, no protagonista: el color de ejes aclarado hacia el fondo (en Ledger salía casi negro).
+        baseFill: mezclar(t.axis, t.bg, 0.5), depColor: t.axis, depBroken: t.down, focusColor: t.plan,
         tlColor: t.axis, gridColor: t.text, legColor: t.axis, footColor: t.axis,
     };
 }

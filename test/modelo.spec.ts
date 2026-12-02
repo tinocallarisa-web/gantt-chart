@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { construir, vencidas, esHito, partirPredecesoras, escalaDeProgreso, Entrada, Grupo } from "../src/modelo";
+import { construir, vencidas, esHito, partirPredecesoras, escalaDeProgreso, avanceFrentePlan, Entrada, Grupo } from "../src/modelo";
 import { dia } from "../src/fechas";
 
 process.env.TZ = "Europe/Madrid";
@@ -232,4 +232,17 @@ test("sin campo de plan: hayPlan falso y ningún desvío", () => {
     assert.equal(m.hayPlan, false);
     assert.equal(m.rangoPlan, null);
     assert.ok(m.tareas.every(t => t.desvio === null));
+});
+
+test("hecho frente a lo que el plan esperaba a la fecha de corte (ponderado por duración real)", () => {
+    // Una tarea de 10 días planificada del 01-04 al 10-04, al 30 %: el 06-04 el plan esperaba el 50 %.
+    const e: Entrada = { filas: 2, task: ["A", "B"], taskId: [1, 2], grupos: [["P", "P"]],
+        start: [D(2027, 4, 1), D(2027, 4, 1)], end: [D(2027, 4, 10), D(2027, 4, 10)], progress: [0.3, 0.3],
+        planStart: [D(2027, 4, 1), null], planEnd: [D(2027, 4, 10), null] };
+    const m = construir(e);
+    const r = avanceFrentePlan(grupo(m, "P"), dia(2027, 4, 6))!;
+    assert.equal(Math.round(r.hecho * 100), 30);
+    assert.equal(Math.round(r.esperado * 100), 50);          // B no tiene plan: fuera de la cuenta (no la diluye)
+    assert.equal(avanceFrentePlan(m.tareas[1], dia(2027, 4, 6)), null);
+    assert.equal(Math.round(avanceFrentePlan(grupo(m, "P"), dia(2027, 5, 1))!.esperado * 100), 100);
 });

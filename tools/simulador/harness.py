@@ -200,6 +200,12 @@ async def main():
         await shot(b, "18_baseline_slipcol", dataview(L, baseline=True, objects={"baseline": {"slipColumn": True}}), 1100, 700)
         await shot(b, "19_baseline_report", dataview(L, baseline=True), 640, 360)
         await shot(b, "20_baseline_free", dataview(L, baseline=True), 1100, 700)
+        async def tip_grupo(pg):
+            await pg.hover("g[data-k^='g:'] rect.tcg-hit", force=True)
+            await pg.wait_for_timeout(150)
+            tip = await pg.evaluate("() => (window.__tip && window.__tip.dataItems || []).map(d => d.displayName + ': ' + d.value)")
+            print("    tooltip grupo:", " | ".join(tip))
+        await shot(b, "21_baseline_ledger", dataview(L, legend=True, deps=True, baseline=True, objects={"style": {"template": "ledger"}}), 1100, 620, accion=tip_grupo)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

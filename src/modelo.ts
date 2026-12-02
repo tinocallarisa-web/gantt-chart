@@ -376,3 +376,24 @@ export function vencidas(m: Modelo, corte: Dia): Tarea[] {
     return m.tareas.filter(t => t.fin !== null && t.fin < corte && (t.progreso === null ? false : t.progreso < 0.9999)
         && !t.avisos.includes("finAntesInicio"));
 }
+
+/**
+ * Trabajo hecho frente al que el plan esperaba hecho en la fecha de corte, en el subárbol de un grupo (o una tarea).
+ * Mismo peso que el progreso del grupo (duración real) y solo tareas con plan y con progreso, para comparar lo mismo.
+ * El plan se supone lineal dentro de cada tarea: a mitad de su plan, la mitad. null si no hay nada comparable.
+ */
+export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number; esperado: number } | null {
+    let peso = 0, hecho = 0, esperado = 0;
+    const sumar = (t: Tarea) => {
+        if (t.hito || t.inicio === null || t.fin === null || t.fin < t.inicio || t.progreso === null) return;
+        if (t.planInicio === null || t.planFin === null || t.planFin < t.planInicio) return;
+        const d = duracion(t.inicio, t.fin);
+        const f = Math.min(1, Math.max(0, (corte - t.planInicio) / duracion(t.planInicio, t.planFin)));
+        peso += d;
+        hecho += d * Math.min(1, Math.max(0, t.progreso));
+        esperado += d * f;
+    };
+    const walk = (g: Grupo) => { g.tareas.forEach(sumar); g.grupos.forEach(walk); };
+    if ("grupos" in x) walk(x); else sumar(x);
+    return peso > 0 ? { hecho: hecho / peso, esperado: esperado / peso } : null;
+}

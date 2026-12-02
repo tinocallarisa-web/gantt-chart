@@ -17,7 +17,7 @@ import {
 import { createProWatermark, renderProWatermark } from "./comun/watermark";
 import { fontStack, formatterFor } from "./comun/tipografia";
 import { Dia, duracion, hoy, aDia } from "./fechas";
-import { construir, vencidas, Entrada, Grupo, Modelo, Tarea } from "./modelo";
+import { construir, vencidas, avanceFrentePlan, Entrada, Grupo, Modelo, Tarea } from "./modelo";
 import { construirEscala, finesDeSemana, textoFecha, Escala, Unidad } from "./escala";
 import { DEFAULTS, PRO_STYLES, STYLE_TOKENS, Settings, StyleTokens, Px, readSettings, tamanos, escalaTexto } from "./settings";
 import { STRINGS } from "./strings";
@@ -899,13 +899,15 @@ export class Visual implements IVisual {
             const color = hc.on ? hc.fg : (s.groupFill || this.inkDim());
             const h = Math.max(3, Math.min(barH * 0.35, rowH * 0.22));
             const yb = cy - h / 2;
-            el("rect", { x: x0, y: yb, width: Math.max(1, x1 - x0), height: h, fill: color, "fill-opacity": 0.25, stroke: color, "stroke-width": 1, class: "tcg-bar" }, gc);
-            if (g!.progreso !== null) el("rect", { x: x0, y: yb, width: Math.max(0, (x1 - x0) * Math.min(1, g!.progreso)), height: h, fill: color, class: "tcg-bar" }, gc);
+            // Sin relleno de progreso: el % del grupo es trabajo (ponderado por duración), no tiempo, y con tareas en
+            // paralelo el relleno pasaba de la línea de hoy en un proyecto retrasado (Desktop, 02-12-2026). Va en la
+            // columna % y en el tooltip, junto a lo que el plan esperaba hecho.
+            el("rect", { x: x0, y: yb, width: Math.max(1, x1 - x0), height: h, fill: color, "fill-opacity": 0.45, stroke: color, "stroke-width": 1, class: "tcg-bar" }, gc);
             el("path", { d: `M${x0},${yb} v${h + 3} M${x1},${yb} v${h + 3}`, stroke: color, "stroke-width": 2, fill: "none" }, gc);
             if (this.planVisible) {
                 const hp = Math.max(2, h * 0.7);
                 this.pintarPlan(gc, g!.planInicio, g!.planFin, g!.desvio, x1, yb + h + 2, hp, s);
-                this.pintarDesvio(gc, g!.desvio, x1 + 4, cy, s, bfont, g!.progreso);
+                this.pintarDesvio(gc, g!.desvio, x1 + 4, cy, s, bfont, g!.progreso, x0);
             }
         } else if (t!.hito) {
             const color = hc.on ? hc.fg : (s.msFill || this.themeColor("gantt-milestone", 2));
@@ -923,7 +925,7 @@ export class Visual implements IVisual {
             if (s.msShape === "circle") el("circle", { cx, cy, r: r * 0.8, fill: color, class: "tcg-bar" }, gc);
             else el("path", { d, fill: s.msShape === "flag" ? "none" : color, stroke: color, "stroke-width": s.msShape === "flag" ? 1.6 : 0, class: "tcg-bar" }, gc);
             finX = cx + r;
-            if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 4, cy, s, bfont, t!.progreso);
+            if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 4, cy, s, bfont, t!.progreso, cx - r);
             if (s.msLabel) this.etiqueta(gc, t!, cx - r, finX, cy, s, color, bfont, true);
             return;
         } else {
@@ -954,7 +956,7 @@ export class Visual implements IVisual {
                 ly.textContent = "!";
                 finX = x1 + 3 + this.medir("!", px.bar, s.barFont, true) + 2;
             }
-            if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 3, cyB, s, bfont, t!.progreso);
+            if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 3, cyB, s, bfont, t!.progreso, x0);
             this.etiqueta(gc, t!, x0, finX, cyB, s, color, bfont, false, x1 - x0);
         }
         void nombre;
@@ -982,15 +984,23 @@ export class Visual implements IVisual {
     }
 
     /** Desvío junto a la barra («+5 d» en el color de retraso; adelantos en gris). Devuelve dónde sigue la etiqueta. */
-    private pintarDesvio(g: SVGGElement, d: number | null, x: number, cy: number, s: Settings, font: string, progreso: number | null = null): number {
+    private pintarDesvio(g: SVGGElement, d: number | null, x: number, cy: number, s: Settings, font: string, progreso: number | null = null, xIni: number | null = null): number {
         // Lo terminado no lleva número (su retraso ya es historia y se ve en el rayado): solo lo que aún se juega.
         if (!s.showSlip || d === null || d === 0 || (progreso !== null && progreso >= 0.9999)) return x - 3;
         const hc = this.hc(), px = this.px;
         const txt = this.textoDesvio(d);
+        const ancho = this.medir(txt, px.bar, s.barFont, d > 0);
+        // Si no cabe a la derecha (fin del proyecto pegado al borde), a la izquierda del inicio de la barra.
+        if (x + ancho > this.chartW - 2 && xIni !== null && xIni - 4 - ancho >= 0) {
+            const tl = el("text", { x: xIni - 4, y: cy, "dominant-baseline": "central", "text-anchor": "end", fill: hc.on ? hc.fg : (d > 0 ? s.lateColor : this.inkDim()),
+                "font-size": px.bar, "font-weight": d > 0 ? 600 : 400, "font-family": font, class: "tcg-lbl" }, g);
+            tl.textContent = txt;
+            return x - 3;
+        }
         const te = el("text", { x, y: cy, "dominant-baseline": "central", fill: hc.on ? hc.fg : (d > 0 ? s.lateColor : this.inkDim()), "font-size": px.bar,
             "font-weight": d > 0 ? 600 : 400, "font-family": font, class: "tcg-lbl" }, g);
         te.textContent = txt;
-        return x + this.medir(txt, px.bar, s.barFont, d > 0) + 2;
+        return x + ancho + 2;
     }
 
     /** ¿El grupo sale plegado ahora por "Fit to frame" (no por el usuario)? */
@@ -1348,8 +1358,10 @@ export class Visual implements IVisual {
     }
 
     /** Plan, desvío y estado (solo cuando el plan se dibuja). */
-    private tooltipPlan(items: powerbi.extensibility.VisualTooltipDataItem[], pi: Dia | null, pf: Dia | null, d: number | null, prog: number | null, hito: boolean): void {
+    private tooltipPlan(items: powerbi.extensibility.VisualTooltipDataItem[], pi: Dia | null, pf: Dia | null, d: number | null, prog: number | null, hito: boolean, x: Grupo | Tarea | null = null): void {
         if (!this.planVisible || (pi === null && pf === null)) return;
+        // La pregunta "¿vamos mejor o peor de lo esperado?": trabajo hecho frente al que el plan esperaba a la fecha de corte.
+
         const fecha = (x: Dia | null) => x === null ? "—" : textoFecha(x, this.locale);
         if (hito) items.push({ displayName: this.t("UI_PlanDate", "Planned date"), value: fecha(pi ?? pf) });
         else {
@@ -1363,6 +1375,12 @@ export class Visual implements IVisual {
         const hecho = prog !== null && prog >= 0.9999;
         items.push({ displayName: this.t("UI_PlanStatus", "Status"),
             value: hecho ? this.t("UI_StDone", "Done") : d !== null && d > 0 ? this.t("UI_StLate", "Behind plan") : this.t("UI_StOnTrack", "On track") });
+        const av = x && !hecho ? avanceFrentePlan(x, this.corte) : null;
+        if (av) {
+            const p = (v: number) => Math.round(v * 100) + "%";
+            items.push({ displayName: this.t("UI_DoneVsPlan", "Done vs planned by {0}").replace("{0}", textoFecha(this.corte, this.locale, "short")),
+                value: `${p(av.hecho)} / ${p(av.esperado)}` });
+        }
     }
 
     private tooltip(f: Fila, x: number, y: number): void {
@@ -1377,7 +1395,7 @@ export class Visual implements IVisual {
             if (g.inicio !== null && g.fin !== null) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(g.inicio, g.fin))) });
             if (g.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(g.progreso) + " " + this.t("UI_Weighted", "(weighted by duration)") });
             items.push({ displayName: this.t("UI_Tasks", "Tasks"), value: String(g.nTareas) });
-            this.tooltipPlan(items, g.planInicio, g.planFin, g.desvio, g.progreso, false);
+            this.tooltipPlan(items, g.planInicio, g.planFin, g.desvio, g.progreso, false, g);
         } else {
             const t = f.t!;
             t.ruta.forEach((r, i) => items.push({ displayName: this.nombres.groups[i] || "", value: r }));
@@ -1389,7 +1407,7 @@ export class Visual implements IVisual {
                 if (t.inicio !== null && t.fin !== null && t.fin >= t.inicio) items.push({ displayName: this.t("UI_Duration", "Duration"), value: this.t("UI_DaysIncl", "{0} days (end included)").replace("{0}", String(duracion(t.inicio, t.fin))) });
             }
             if (t.progreso !== null) items.push({ displayName: this.nombres.progress, value: pct(t.progreso) });
-            this.tooltipPlan(items, t.planInicio, t.planFin, t.desvio, t.progreso, t.hito);
+            this.tooltipPlan(items, t.planInicio, t.planFin, t.desvio, t.progreso, t.hito, t);
             const rec = this.recurso[t.fila];
             if (rec) items.push({ displayName: this.nombres.resource, value: rec });
             if (this.proActive && t.predecesoras.length) items.push({ displayName: this.t("Role_predecessors", "Predecessors"), value: t.predecesoras.join(", ") });
