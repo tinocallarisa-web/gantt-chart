@@ -599,7 +599,9 @@ export class Visual implements IVisual {
         // Solo en builds de prueba: qué columnas llegan y a qué pozo (para diagnosticar en Desktop sin adivinar).
         const cols = this.lastDv?.metadata?.columns ?? [];
         const deRol = (r: string) => cols.filter(c => c.roles?.[r]).map(c => c.displayName).join(", ") || "—";
-        this.stampEl.textContent = TEST_STAMP ? `${TEST_STAMP} · GROUP: ${deRol("group")} · categories: ${this.lastDv?.categorical?.categories?.length ?? 0} · columns: ${cols.length}` : "";
+        const dd = (this.lastDv?.metadata as any)?.dataRoles?.isDrillDisabled;
+        this.stampEl.textContent = TEST_STAMP ? `${TEST_STAMP} · GROUP: ${deRol("group")} · categories: ${this.lastDv?.categorical?.categories?.length ?? 0} · columns: ${cols.length}` +
+            ` · drill: pbi=${dd === undefined ? "—" : dd ? "off" : "on"} toggle=${this.s.drill ? "on" : "off"} visual=${this.drillActivo ? "on" : "off"} setCanDrill=${typeof (this.host as any).setCanDrill === "function" ? "yes" : "no"}` : "";
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
         this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
         const vacio = () => {
