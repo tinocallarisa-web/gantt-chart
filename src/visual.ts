@@ -970,6 +970,12 @@ export class Visual implements IVisual {
         const g = f.g, t = f.t;
         const nombre = esG ? g!.nombre : t!.nombre;
         if (esG) row.setAttribute("aria-expanded", String(!this.plegadosVista.has(g!.clave)));
+        // Nombre accesible: lo que lee un lector de pantalla al llegar a la fila (tarea o grupo, fechas y %).
+        {
+            const a = esG ? g!.inicio : t!.inicio, b = esG ? g!.fin : t!.fin, p = esG ? g!.progreso : t!.progreso;
+            const fechas = a !== null && b !== null ? `, ${textoFecha(a, this.locale)} – ${textoFecha(b, this.locale)}` : "";
+            row.setAttribute("aria-label", nombre + fechas + (p !== null ? `, ${Math.round(Math.max(0, Math.min(1, p)) * 100)}%` : ""));
+        }
 
         // Rejilla
         if (this.columnas.length) {
@@ -1908,6 +1914,8 @@ export class Visual implements IVisual {
             card("style", "Style template", [
                 dd("style", "template", "Template", s.template, [["clean", "Enum_tpl_clean", "Report theme"],
                     ...PRO_STYLES.map(k => [k, "Enum_tpl_" + k, k.charAt(0).toUpperCase() + k.slice(1) + " (Pro)"] as [string, string, string])]),
+                // Para volver a abrir la guía después de cerrarla (antes se perdía para siempre).
+                tog("style", "guide", "Setup guide", s.guide),
             ]),
             card("layout", "Layout", [
                 tog("layout", "fitToFrame", "Fit to frame", s.fitToFrame),

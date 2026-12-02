@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Documentation – Gantt Chart by TCViz</title>
+<style>
+  :root {
+    --bg: #FAF9F5; --bg2: #EDE9DE; --bd: #F5F3ED; --line: #DAD9D4;
+    --t1: #3D3929; --t2: #535146; --t3: #83827D;
+    --acc: #2B6CB0; --accd: #1F4E80; --acc2: #3E9C5B;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--t1); line-height: 1.65; }
+
+  /* ── Header ── */
+  header { background: var(--t1); color: #fff; padding: 28px 48px; display: flex; align-items: center; gap: 20px; }
+  header svg { flex-shrink: 0; }
+  header .title { font-size: 22px; font-weight: 700; }
+  header .sub   { font-size: 13px; color: #b5b3aa; margin-top: 2px; }
+
+  /* ── Nav ── */
+  nav { background: var(--bg2); border-bottom: 1px solid var(--line); padding: 0 48px; display: flex; gap: 0; overflow-x: auto; }
+  nav a { display: block; padding: 14px 14px; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--t2);
+          text-decoration: none; border-bottom: 3px solid transparent; transition: color .2s, border-color .2s; }
+  nav a:hover, nav a.active { color: var(--acc); border-bottom-color: var(--acc); }
+
+  /* ── Layout ── */
+  .wrap { max-width: 900px; margin: 0 auto; padding: 48px 24px 80px; }
+  h1 { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
+  h2 { font-size: 17px; font-weight: 700; color: var(--t1); margin: 40px 0 12px; padding-bottom: 8px;
+       border-bottom: 2px solid var(--acc); display: inline-block; }
+  h3 { font-size: 14px; font-weight: 700; color: var(--t1); margin: 18px 0 6px; }
+  p  { font-size: 14px; color: var(--t2); margin-bottom: 10px; }
+  ul { font-size: 14px; color: var(--t2); padding-left: 20px; margin-bottom: 10px; }
+  li { margin-bottom: 5px; }
+  code { font-family: monospace; background: var(--bg2); padding: 1px 6px; border-radius: 4px;
+         font-size: 12px; color: var(--acc); }
+
+  /* ── Cards ── */
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 24px 28px; margin-bottom: 16px; }
+
+  /* ── Badges ── */
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px;
+           text-transform: uppercase; letter-spacing: .5px; vertical-align: middle; margin-left: 6px; }
+  .badge-pro  { background: var(--acc2); color: #fff; }
+  .badge-free { background: var(--acc);  color: #fff; }
+
+  /* ── Field wells table ── */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px; }
+  th { background: var(--bg2); color: var(--t1); font-weight: 700; padding: 10px 14px; text-align: left;
+       border-bottom: 2px solid var(--line); }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--bd); color: var(--t2); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+
+  /* ── FAQ ── */
+  details { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; background: #fff; }
+  summary { padding: 14px 18px; font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
+            display: flex; align-items: center; justify-content: space-between; color: var(--t1); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '+'; font-size: 18px; font-weight: 300; color: var(--acc); transition: transform .2s; }
+  details[open] summary::after { content: '−'; }
+  details[open] summary { border-bottom: 1px solid var(--line); }
+  .faq-body { padding: 14px 18px; font-size: 14px; color: var(--t2); }
+  .faq-body p { margin-bottom: 6px; }
+  .faq-body ul { margin-top: 6px; }
+
+  /* ── Contact box ── */
+  .contact-box { background: var(--acc); color: #fff; border-radius: 10px; padding: 24px 28px;
+                  display: flex; align-items: center; gap: 20px; }
+  .contact-box .icon { font-size: 36px; flex-shrink: 0; }
+  .contact-box h3 { font-size: 16px; font-weight: 700; margin-bottom: 4px; color: #fff; }
+  .contact-box p  { font-size: 13px; color: rgba(255,255,255,.85); margin: 0; }
+  .contact-box a  { color: #fff; font-weight: 700; text-decoration: underline; }
+
+  /* ── Video embed ── */
+  .video-wrap { position: relative; padding-bottom: 56.25%; height: 0; border-radius: 10px; overflow: hidden;
+                border: 1px solid var(--line); margin-bottom: 20px; }
+  .video-wrap iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: none; }
+
+  /* ── CTA strip ── */
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+  .btn { display: inline-block; padding: 10px 22px; border-radius: 6px; font-size: 13px; font-weight: 700;
+          text-decoration: none; transition: background .2s; }
+  .btn-primary { background: var(--acc); color: #fff; }
+  .btn-primary:hover { background: var(--accd); }
+  .btn-outline { background: transparent; color: var(--acc); border: 2px solid var(--acc); }
+  .btn-outline:hover { background: var(--acc); color: #fff; }
+
+  /* ── Search ── */
+  .searchbar { background: var(--bg2); border-bottom: 1px solid var(--line); padding: 14px 48px 16px; }
+  .searchbox { position: relative; max-width: 900px; margin: 0 auto; display: flex; align-items: center;
+               gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; }
+  .searchbox:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px rgba(43,108,176,.16); }
+  .searchbox svg { color: var(--t3); flex-shrink: 0; }
+  .searchbox input { flex: 1; border: none; outline: none; background: transparent; font: inherit;
+                     font-size: 14px; color: var(--t1); padding: 11px 0; }
+  .searchbox input::placeholder { color: var(--t3); }
+  .searchbox button { border: none; background: transparent; color: var(--t3); font-size: 20px;
+                      line-height: 1; cursor: pointer; padding: 0 2px; }
+  .searchbox button:hover { color: var(--acc); }
+  .search-status { max-width: 900px; margin: 8px auto 0; font-size: 12px; color: var(--t3); min-height: 16px; }
+  mark { background: #FCE8A8; color: var(--t1); border-radius: 2px; padding: 0 2px; }
+  .is-hidden { display: none !important; }
+
+  /* ── Version pill ── */
+  .verpill { display: block; width: fit-content; font-size: 11px; font-weight: 700; letter-spacing: .4px;
+             background: var(--bg2); color: var(--t2); border: 1px solid var(--line);
+             padding: 3px 10px; border-radius: 20px; margin-bottom: 14px; }
+  .verpill a { color: var(--acc); text-decoration: none; }
+  .lead { font-size: 14px; line-height: 1.6; color: var(--t2); margin: 0 0 22px; }
+  .lead a { color: var(--acc); }
+
+  /* ── Footer ── */
+  footer { background: var(--t1); color: var(--t3); text-align: center; padding: 24px 48px; font-size: 12px; }
+  footer a { color: #b5b3aa; text-decoration: none; margin: 0 8px; }
+  footer a:hover { color: #fff; }
+.prose h2{display:block}
+</style>
+</head>
+<body>
+<header>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 828 362" width="90" height="40">
+    <defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#1F4E80"/>
+      <stop offset=".55" stop-color="#2B6CB0"/>
+      <stop offset="1" stop-color="#3E9C5B"/>
+    </linearGradient></defs>
+    <g transform="translate(40,46)">
+      <rect x="22" y="20" width="150" height="150" rx="30" fill="none" stroke="url(#g)" stroke-width="11"/>
+      <g fill="url(#g)">
+        <rect x="42" y="110" width="20" height="58" rx="5"/>
+        <rect x="70" y="86" width="20" height="82" rx="5"/>
+        <rect x="98" y="62" width="20" height="106" rx="5"/>
+        <rect x="126" y="38" width="20" height="130" rx="5"/>
+      </g>
+    </g>
+    <text x="258" y="246" font-family="Poppins,sans-serif" font-weight="700" font-size="196" letter-spacing="-4">
+      <tspan fill="url(#g)">tc</tspan><tspan fill="#fff">viz</tspan>
+    </text>
+    <text x="264" y="306" font-family="Poppins,sans-serif" font-weight="500" font-size="31" letter-spacing="6.5" fill="#83827D">VISUALS TO POWER BI</text>
+  </svg>
+  <div>
+    <div class="title">Gantt Chart by TCViz</div>
+    <div class="sub">Documentation</div>
+  </div>
+</header>
+<nav>
+  <a href="#overview" class="active">Overview</a>
+  <a href="#start">Getting started</a>
+  <a href="#fields">Field Wells</a>
+  <a href="#format">Format Pane</a>
+  <a href="#freepro">Free and Pro</a>
+  <a href="#plan">Plan vs actual</a>
+  <a href="#deps">Dependencies</a>
+  <a href="#fit">Fit to frame</a>
+  <a href="#tips">Tips &amp; Hints</a>
+  <a href="#faq">FAQ</a>
+  <a href="#accessibility">Accessibility</a>
+  <a href="changelog.html">Changelog</a>
+  <a href="#contact">Contact</a>
+</nav>
+<div class="searchbar">
+  <div class="searchbox">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="docsearch" type="search" placeholder="Search the documentation — try &quot;baseline&quot;, &quot;fit to frame&quot;, &quot;critical path&quot;…"
+           autocomplete="off" aria-label="Search the documentation">
+    <button id="searchclear" type="button" aria-label="Clear search" hidden>&times;</button>
+  </div>
+  <div id="searchstatus" class="search-status" role="status" aria-live="polite"></div>
+</div>
+<div class="wrap">
+
+<div class="verpill">Visual v1.0 &nbsp;·&nbsp; docs updated 2 December 2026 &nbsp;·&nbsp; <a href="changelog.html">what's new</a></div>
+
+<h2 id="overview">Overview</h2>
+<p class="lead">A Gantt chart for Power BI that answers two questions: is the plan on track, and does it fit on the slide? Tasks in a grid
+with a time scale, up to three levels of collapsible groups with summary rows, milestones, a status line, late tasks marked, and
+<strong>Fit to frame</strong> so the whole plan can be exported to PowerPoint or PDF. Data problems are counted in a footer, never hidden.
+<strong>Pro</strong> adds the baseline (plan vs actual and slip), dependencies with the critical path, extra grid columns and six style
+templates.</p>
+
+<h2 id="start">Getting started</h2>
+<div class="card">
+<ol style="padding-left:20px;font-size:14px;color:var(--t2)">
+<li>Add <strong>Gantt Chart by TCViz</strong> to the page. With no fields it shows a start screen with these steps.</li>
+<li>Drag the task name to <strong>Task</strong> and, if names can repeat, a unique id to <strong>Task ID</strong>.</li>
+<li>Drag Date columns to <strong>Start</strong> and <strong>End</strong> (or Start and <strong>Duration (days)</strong>). End is inclusive.</li>
+<li>Optional: project, phase… to <strong>Group</strong> (up to 3 fields), and <strong>% Complete</strong>, <strong>Milestone</strong>, <strong>Status date</strong>.</li>
+<li>While you edit, a three-step setup guide in the corner lists the fields, lets you try features on your data and pick a style. Close it with ✕ or Finish; reopen it in Format → Style template → Setup guide.</li>
+</ol>
+</div>
+
+<h2 id="fields">Field Wells</h2>
+<table><thead><tr><th>Field</th><th>Kind</th><th>Required</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Task</strong></td><td>Grouping</td><td>Yes</td><td>The name of each row: one row per task.</td></tr><tr><td><strong>Task ID</strong></td><td>Grouping</td><td>No</td><td>A unique id per task. Add it when two tasks can share a name: without it, Power BI merges them into one row. Predecessors refer to it.</td></tr><tr><td><strong>Group</strong></td><td>Grouping</td><td>No, up to 3 fields</td><td>Project, phase… from outer to inner. Each value is a collapsible summary row with its start, end and %.</td></tr><tr><td><strong>Start</strong></td><td>Date</td><td>Start or End</td><td>Start date. Must be a Date or Date/time column; times are ignored (whole days).</td></tr><tr><td><strong>End</strong></td><td>Date</td><td>Start or End</td><td>End date, inclusive: a task that starts and ends on the same day lasts 1 day.</td></tr><tr><td><strong>Duration (days)</strong></td><td>Measure</td><td>No</td><td>Calendar days, used for the rows where End is empty: End = Start + Duration − 1.</td></tr><tr><td><strong>% Complete</strong></td><td>Measure</td><td>No</td><td>Done part of each bar. 0–1 or 0–100, detected per column; a column that mixes both is flagged.</td></tr><tr><td><strong>Work</strong></td><td>Measure</td><td>No</td><td>Effort of each task (hours, person-days…). Weights the % of groups and the work behind plan. Empty = weighted by duration.</td></tr><tr><td><strong>Milestone</strong></td><td>Grouping or measure</td><td>No</td><td>Any value except empty, 0, No or False draws the row as a milestone on its date.</td></tr><tr><td><strong>Legend</strong></td><td>Grouping</td><td>No</td><td>Colors the bars by category, with a legend.</td></tr><tr><td><strong>Resource</strong></td><td>Grouping</td><td>No</td><td>Owner or team: shown in the tooltip, and as the bar label when Bars → Label shows is set to Resource.</td></tr><tr><td><strong>Status date</strong></td><td>Date</td><td>No</td><td>Cut-off date for late tasks and the status line. Empty = today.</td></tr><tr><td><strong>Predecessors (Pro)</strong></td><td>Grouping</td><td>No</td><td>Task IDs this task waits for, separated by commas. Finish-to-start.</td></tr><tr><td><strong>Baseline start (Pro)</strong></td><td>Date</td><td>No</td><td>Planned start, drawn under the actual bar.</td></tr><tr><td><strong>Baseline end (Pro)</strong></td><td>Date</td><td>No</td><td>Planned end, drawn under the actual bar; the slip is measured against it.</td></tr><tr><td><strong>Grid columns (Pro)</strong></td><td>Measure</td><td>No, up to 3</td><td>Extra columns in the grid, with the format of each measure.</td></tr><tr><td><strong>Tooltips</strong></td><td>Measure</td><td>No, up to 10</td><td>Extra values in the tooltip.</td></tr></tbody></table>
+<p>Dates are read as calendar days, with no time zone or daylight-saving shift. Times of day are ignored and the footer says
+"times ignored (whole days)".</p>
+
+<h2 id="format">Format Pane</h2>
+<div class="card">
+<h3>Style template</h3><ul><li><strong>Template</strong>: Report theme (free, default) or Boardroom, Ledger, Editorial, Signal, Aurora, Terrace (Pro). A style sets the bar, summary, milestone, line and text colors and the background.</li></ul><h3>Layout</h3><ul><li><strong>Fit to frame</strong> (on by default): the whole plan fits the visual. See <a href="#fit">Fit to frame &amp; export</a>.</li><li><strong>Start</strong>: Expanded, Collapsed to level 1 or Collapsed to level 2 — how the groups open. Hidden when Drilldown in Group is on.</li><li><strong>Row height</strong>: Compact, Normal or Relaxed.</li><li><strong>Order rows by</strong>: Start date (default), Name or Model order.</li><li><strong>Row lines</strong>: a thin line under each row.</li><li><strong>Drilldown in Group</strong> (off by default): use the Power BI drill buttons on the Group fields. See the FAQ.</li></ul><h3>Time scale</h3><ul><li><strong>Unit</strong>: Automatic (the finest unit whose cells fit the width), Day, Week, Month, Quarter or Year. The header has two bands: days and weeks under months, months and quarters under years.</li><li><strong>Week starts on</strong>: Monday (ISO week numbers, labelled W1, W2…) or Sunday.</li><li><strong>Fiscal year starts in</strong>: January to December. Quarters follow it; with a month other than January, years read FY27.</li><li><strong>Shade weekends</strong>: Saturdays and Sundays shaded when the unit is Day or Week.</li><li><strong>Vertical gridlines</strong>; <strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>, <strong>Bold</strong>.</li></ul><h3>Grid</h3><ul><li><strong>Show</strong> the grid on the left; <strong>Width % (0 = automatic)</strong>. Automatic uses up to 40% of the visual.</li><li><strong>Start column</strong>, <strong>End column</strong>, <strong>% Complete column</strong>, <strong>Duration column</strong> (off by default).</li><li><strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>, <strong>Bold header</strong>.</li><li>When the grid is too narrow, columns are removed in this order: Duration, End, Start, grid columns, Slip, %. The task name always stays. Below 320 px wide the grid is hidden.</li></ul><h3>Bars</h3><ul><li><strong>Color</strong>, with conditional formatting (fx) per task.</li><li><strong>Height % of the row</strong> (20–100).</li><li><strong>Label</strong>: Automatic (right of the bar, else inside, else left), Right of the bar, Inside or Off. A label is written whole or not at all.</li><li><strong>Label shows</strong>: Task name, % Complete, Resource or Dates. If the field it needs is empty, the task name is shown.</li><li><strong>Font</strong>, <strong>Text size</strong>, <strong>Text color (empty = automatic)</strong>, <strong>Bold</strong>.</li></ul><h3>Summary rows</h3><ul><li><strong>Summary bar color</strong>, <strong>Bold names</strong>, <strong>Count when collapsed</strong> (the number of tasks after the name of a folded group).</li></ul><h3>Milestones</h3><ul><li><strong>Shape</strong>: Diamond, Circle or Flag; <strong>Color</strong>; <strong>Label</strong>.</li></ul><h3>Today and status</h3><ul><li><strong>Today line</strong> and its <strong>Line color</strong>. With a Status date the line marks that date and is solid; without one it marks today and is dashed.</li><li><strong>Mark late tasks</strong> and <strong>Late color</strong>.</li></ul><h3>Legend</h3><ul><li><strong>Show</strong>; <strong>Position</strong> top or bottom; <strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>. The legend lists the Legend categories and, when the critical path is drawn, its outline.</li></ul><h3>Status footer</h3><ul><li><strong>Show</strong>; <strong>Export guide while editing</strong>; <strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>.</li></ul><h3>Dependencies (Pro)</h3><ul><li><strong>Show arrows</strong>, <strong>Arrow color</strong>, <strong>Broken link color</strong>, <strong>Critical path</strong>, <strong>Critical path color</strong>.</li></ul><h3>Plan vs actual (Pro)</h3><ul><li><strong>Baseline color</strong>, <strong>Show slip in days</strong> (the "+N d" next to the bar), <strong>Slip column in the grid</strong> (off by default).</li></ul><h3>Accessibility</h3><ul><li><strong>High contrast</strong>: Automatic (Windows setting) or On; <strong>Focus color</strong>; <strong>Focus width</strong>; <strong>Minimum text size</strong>.</li></ul><h3>Background</h3><ul><li><strong>Color</strong> of the whole visual.</li></ul>
+</div>
+<p>Format on the canvas: in format mode, click the time scale, the grid, the bar labels, the legend, the footer or the background to format them where they are.</p>
+
+<h2 id="freepro">Free and Pro</h2>
+<table><thead><tr><th>Capability</th><th>Free</th><th>Pro</th></tr></thead><tbody><tr><td>Task grid and time scale; Group up to 3 levels with collapsible summary rows</td><td>✓</td><td>✓</td></tr><tr><td>Task ID; Start/End or Duration (calendar days, end inclusive); % Complete in 0–1 or 0–100</td><td>✓</td><td>✓</td></tr><tr><td>Milestones (diamond, circle or flag); Legend; Resource; Work; Status date</td><td>✓</td><td>✓</td></tr><tr><td>Time scale with automatic unit, two header bands, ISO or US weeks, fiscal year start month, weekend shading</td><td>✓</td><td>✓</td></tr><tr><td>Today or status line; late tasks marked with "!"</td><td>✓</td><td>✓</td></tr><tr><td>Fit to frame for PowerPoint and PDF export; export guide line while editing; status footer with warnings</td><td>✓</td><td>✓</td></tr><tr><td>Drilldown in Group (optional); highlight and cross-filter; bookmarks restore the selection</td><td>✓</td><td>✓</td></tr><tr><td>Conditional formatting (fx) on bar color; dynamic format strings; report page tooltips</td><td>✓</td><td>✓</td></tr><tr><td>Keyboard navigation, high contrast, Accessibility card, on-object formatting, setup guide, 12 languages</td><td>✓</td><td>✓</td></tr><tr><td>Report theme style</td><td>✓</td><td>✓</td></tr><tr><td>Plan vs actual: Baseline start/end under each bar, hatched slip, "+N d", Slip column, plan and slip in the tooltip and the footer</td><td>—</td><td>✓</td></tr><tr><td>Predecessors: finish-to-start arrows, broken-link marking, critical path with slack in the tooltip</td><td>—</td><td>✓</td></tr><tr><td>Grid columns: up to 3 measures in the grid, summed in group rows when the aggregation is additive</td><td>—</td><td>✓</td></tr><tr><td>Six collection style templates: Boardroom, Ledger, Editorial, Signal, Aurora, Terrace</td><td>—</td><td>✓</td></tr></tbody></table>
+<p>Without a licence, Pro features you turn on while editing are drawn working under a "Pro preview" watermark that names them.
+Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.</p>
+
+<h2 id="plan">Plan vs actual (Pro)</h2>
+<div class="card">
+<ul>
+<li>Add <strong>Baseline start</strong> and <strong>Baseline end</strong> (Date columns). The approved plan is drawn as a thin bar under each actual bar and each summary bar; planned milestones are an outlined diamond joined to the actual one.</li>
+<li>When a task ends after its planned end, the part of the plan line from the planned end to the actual end is hatched in the late color.</li>
+<li>Unfinished tasks and groups show the slip in days next to the bar: "+5 d" behind plan, "−3 d" ahead. <strong>Slip column in the grid</strong> adds it for every row.</li>
+<li>The tooltip adds Planned start, Planned end and Slip ("5 days behind plan"); for a group with Work, the work behind plan.</li>
+<li>The footer adds the verdict for the whole plan: "N days behind plan" and, with Work, "N h behind" (in the unit of Work).</li>
+<li>The time scale widens to include the planned dates only when the plan is drawn.</li>
+</ul>
+</div>
+
+<h2 id="deps">Dependencies &amp; critical path (Pro)</h2>
+<div class="card">
+<ul>
+<li>Put in <strong>Predecessors</strong> the Task IDs each task waits for, separated by commas (semicolons or spaces also work). Without Task ID, names are used when they are unique.</li>
+<li>Links are finish-to-start: an arrow from the end of the predecessor to the start of the successor.</li>
+<li>A broken link — a successor that starts before its predecessor ends — is drawn dashed in the broken link color.</li>
+<li>The critical path (on by default) outlines the tasks with no slack and colors the arrows between them; the legend explains the outline and the tooltip shows each task's slack in days.</li>
+<li>Predecessors that are not in view (filtered out or unknown) are counted in the footer. Arrows to rows inside a folded group are not drawn.</li>
+</ul>
+</div>
+
+<h2 id="fit">Fit to frame &amp; export</h2>
+<div class="card">
+<ul>
+<li>Power BI exports to PowerPoint and PDF a picture of the visual at its size: rows below the scroll are left out.</li>
+<li><strong>Fit to frame</strong> (Layout, on by default) first lowers the row height to the smallest readable size, then folds groups — deepest level first, finished groups first, then those furthest from the status date — until the plan fits. The footer says "N groups folded to fit".</li>
+<li>If you expand a group by hand, your choice wins: Fit to frame pauses, a scroll bar appears and the footer says "Fit to frame paused". It resumes when the data changes.</li>
+<li>While editing, if the plan still needs a scroll bar, an <strong>export guide</strong> line marks where the export will end (Status footer → Export guide while editing).</li>
+<li>The <strong>status footer</strong> reads like "Status 01 Dec 2026 · 84 tasks · 6 milestones · 6 late · 2 without dates", and lists every data warning: no dates, one date only, end before start, repeated names (add Task ID), % out of range, mixed % scales, rows without Work, missing rows.</li>
+<li>The folding the author saves while editing is kept in the report. Folding done by a reader lasts only for that session.</li>
+</ul>
+</div>
+
+<h2 id="tips">Tips &amp; Hints</h2>
+<div class="card"><ul><li>Add <strong>Task ID</strong> from the start. It keeps tasks with the same name apart and lets Predecessors find each task.</li><li>Use real Date columns for Start, End, Status date and Baseline. Text or numbers do not draw.</li><li>Add <strong>Status date</strong> when the plan is reviewed on a fixed day: late tasks and the footer then match the report, not the day someone opens it.</li><li>Add <strong>Work</strong> when tasks differ in effort more than in length: the group % then reflects effort, not calendar days.</li><li>Before exporting, size the visual as it will be on the slide and read the footer: it says how many groups were folded to fit.</li><li>Use <strong>Start → Collapsed to level 1</strong> for a one-line-per-project view; readers can open groups, but their folding lasts only their session.</li><li>Read the footer: tasks without dates, with one date, with the end before the start, % out of range and repeated names are counted there, never hidden.</li><li>A plan in 0–100 and another in 0–1 in the same column is read value by value and flagged; fix the source column so they match.</li><li>Hover a group to see its % and what it is weighted by, its task count and, with Baseline, its slip.</li></ul></div>
+
+<h2 id="faq">FAQ</h2>
+<details><summary>Why is a task drawn with a dashed outline and no fill?</summary><div class="faq-body"><p>It has only one date: Start without End, or End without Start (and no Duration). The visual draws one day with a dashed outline so it does not look like a real one-day task, writes ⚠ after the name, and counts it in the footer ("2 with only one date"). Add the missing date, or a Duration.</p></div></details><details><summary>Why does a group bar have no progress fill?</summary><div class="faq-body"><p>The % of a group is work done — the % Complete of its tasks weighted by their duration, or by <strong>Work</strong> if you add it — not time elapsed. When tasks run in parallel, a fill drawn along the group bar would suggest a date the project has not reached. The group % is shown in the % column and in the tooltip, with what it is weighted by.</p></div></details><details><summary>Why are some groups folded when I did not fold them?</summary><div class="faq-body"><p><strong>Fit to frame</strong> is on: when the rows do not fit the visual even at the smallest readable row height, it folds groups, the deepest level first, finished groups first and then the ones furthest from the status date. The footer says how many: "3 groups folded to fit". Expand any group by hand and Fit to frame pauses (the footer says so and a scroll bar appears); it resumes when the data changes. Turn it off in <strong>Format → Layout</strong>.</p></div></details><details><summary>How do I export the plan to PowerPoint or PDF?</summary><div class="faq-body"><p>Power BI exports a picture of the visual at its size, so rows you would have to scroll to are not exported. Keep <strong>Fit to frame</strong> on: the whole plan fits the visual, and the footer says if groups were folded. While editing, if the plan still needs a scroll bar, a guide line marks the last row that will be exported. Fit to frame, the footer and the time scale are free. In our tests, exports made from the Power BI service showed the free chart even with a licence; exports from Power BI Desktop kept Pro features.</p></div></details><details><summary>What is the &quot;Pro preview&quot; watermark?</summary><div class="faq-body"><p>While you edit a report without a licence, the Pro features you turn on (a field in Predecessors, Baseline start/end or Grid columns, or a collection style) are drawn working under a watermark, and Power BI shows its licence notice naming them. Reading view shows the free chart. Where Power BI provides no licence information, the free chart is shown.</p></div></details><details><summary>What are the numbers like &quot;+5 d&quot; and the Slip column?</summary><div class="faq-body"><p>Slip is the actual end minus the planned end, in calendar days (Pro, needs Baseline end). "+5 d" in the late color means 5 days behind plan; "−3 d" in grey means 3 days ahead. It is shown next to tasks and groups that are not finished; for finished ones the hatched part of the plan line shows the slip. A group's slip compares its latest end with its latest planned end. <strong>Format → Plan vs actual → Slip column in the grid</strong> adds the same number to the grid for every row.</p></div></details><details><summary>How is the critical path computed?</summary><div class="faq-body"><p>From Predecessors (Pro), on the actual dates, finish-to-start only. For each task the visual finds the latest finish that does not delay any successor (the day before the successor's latest start), and for tasks with no successor, the project finish. Slack = latest finish − actual finish. Tasks with no slack are outlined in the critical path color and the arrows between them use it too. The tooltip shows "Slack: 4 days before it delays the finish" or "None: on the critical path". A loop in the predecessors is cut so the calculation ends.</p></div></details><details><summary>What is a broken link?</summary><div class="faq-body"><p>A successor that starts before its predecessor has finished (finish-to-start: it can start the day after the predecessor ends, or the same day when the predecessor is a milestone). Its arrow is dashed, in the broken link color. Predecessors that are not in the data — filtered out, or an ID that does not exist — are counted in the footer: "2 predecessors not in view".</p></div></details><details><summary>How do I set a status date?</summary><div class="faq-body"><p>Add a date to <strong>Status date</strong> — a measure or a column with one value, such as the date of the last progress update. It replaces today for the status line, the late tasks and the work behind plan; the footer starts with "Status" and the date instead of "Today".</p></div></details><details><summary>Which tasks are marked late?</summary><div class="faq-body"><p>Tasks whose end is before the status date (or today) and whose % Complete is below 100%. They get a "!" after the bar, in the late color, and the tooltip says how many days ago they should have ended. A task with no % Complete value is never marked late, because the visual cannot know it is unfinished.</p></div></details><details><summary>What happens with Duration?</summary><div class="faq-body"><p>When a row has a Start and no End, Duration gives the end: End = Start + Duration − 1, in calendar days, so a duration of 1 is a one-day task. Durations are rounded to whole days. When End has a value, End is used. The Duration column in the grid and the tooltip show the days with the end included.</p></div></details><details><summary>How do I build a hierarchy (project, phase, task)?</summary><div class="faq-body"><p>Drag up to three fields into <strong>Group</strong>, outer first — for example Project, then Phase — and the task name into <strong>Task</strong>. Each group is a summary row from its earliest start to its latest end; click the chevron to fold or unfold it, and choose how they open in <strong>Format → Layout → Start</strong>. The summaries are computed by the visual from the tasks, not by Power BI.</p></div></details><details><summary>How does drilldown work?</summary><div class="faq-body"><p>Drilldown is off by default, so all Group levels arrive at once and you fold them with the chevrons. Turn on <strong>Format → Layout → Drilldown in Group</strong> to use the Power BI drill buttons in the visual header: <strong>↓↓</strong> (go to the next level) replaces the current level with the next one, and the fork icon (expand all down one level) adds the next level under the current one. Each level arrives folded; open a group with its chevron to see its tasks.</p></div></details><details><summary>How is the % of a group calculated?</summary><div class="faq-body"><p>Work done weighted by duration: each task counts in proportion to its days. With a field in <strong>Work</strong>, by Work instead; rows without Work weigh 0 and are counted in the footer. Tasks without % Complete, with one date only or with the end before the start are left out; milestones weigh 0.</p></div></details><details><summary>What does &quot;N behind&quot; in the footer mean?</summary><div class="faq-body"><p>With Baseline (Pro) and Work, the footer adds the work behind plan: what the plan expected done by the status date minus what is done, in the unit of Work (for example "184 h behind"). The plan is taken as linear within each task.</p></div></details><details><summary>Why does the visual say Start and End must be Date columns?</summary><div class="faq-body"><p>A column that is not of type Date reaches the visual summed, which would draw wrong dates. Change the column type to Date in Power Query or the model. Dates are read as calendar days, with no time zone or daylight-saving shift; times of day are ignored and the footer says so.</p></div></details><details><summary>Two tasks have the same name. What happens?</summary><div class="faq-body"><p>Without Task ID, Power BI merges two tasks with the same name in the same group into one row before the visual receives them, and nothing can detect that. Add <strong>Task ID</strong>. When the visual does see the same name twice in a group, it marks both rows and says "repeated names: add Task ID" in the footer.</p></div></details><details><summary>Can I use conditional formatting (fx)?</summary><div class="faq-body"><p>Yes: <strong>Format → Bars → Color → fx</strong>, by rules or by a field, per task. It takes precedence over the Legend colors; when fx is in use, the legend shows no category colors.</p></div></details><details><summary>How are numbers and dates formatted?</summary><div class="faq-body"><p>Measures in the tooltip and in Grid columns use the format of the measure from the model, <strong>dynamic format strings</strong> included. Dates use the report's language.</p></div></details><details><summary>How many rows can it use?</summary><div class="faq-body"><p>Power BI sends up to 30,000 rows at a time. In the Power BI service the visual asks for further blocks; in Power BI Desktop it uses the first block. When rows are missing, the footer says "Showing the first N rows Power BI sent".</p></div></details><details><summary>Is my data sent anywhere?</summary><div class="faq-body"><p>No. The visual makes no network requests and stores nothing outside your report.</p></div></details><details><summary>How do I get Pro?</summary><div class="faq-body"><p>On the visual's Microsoft AppSource page, choose <strong>Buy now</strong> (not Install free). Licences are per user and managed by Microsoft; restart Power BI Desktop after the licence is assigned. See <a href="https://tcviz.com/licensing.html">tcviz.com/licensing</a>.</p></div></details>
+
+<h2 id="trouble">Troubleshooting</h2>
+<table><thead><tr><th>What you see</th><th>What to do</th></tr></thead><tbody><tr><td>The visual shows the start screen</td><td>Add a field to Task and dates to Start and End (or Start and Duration).</td></tr><tr><td>"Add Task to draw the plan"</td><td>Group alone is not enough: add the task name to Task.</td></tr><tr><td>"Start and End must be Date columns"</td><td>Change the column type to Date in Power Query or the model.</td></tr><tr><td>Bars look dashed and empty</td><td>Those tasks have only one date. Add the missing Start or End, or a Duration.</td></tr><tr><td>No task is marked late</td><td>Late needs % Complete below 100% and an end before the status date; check Format → Today and status → Mark late tasks.</td></tr><tr><td>No arrows</td><td>Predecessors is Pro and must hold Task IDs (or names, when unique and there is no Task ID). Arrows to folded rows are not drawn.</td></tr><tr><td>"Baseline must be a Date column"</td><td>Change the Baseline start/end column type to Date.</td></tr><tr><td>Clicks do not filter</td><td>The report author has turned interactions off, or the visual is in format mode.</td></tr></tbody></table>
+
+<h2 id="interaction">Selection and interaction</h2>
+<div class="card">
+<ul>
+<li>Click a task to filter the rest of the page by it; click a summary row to select all its tasks. Ctrl/Cmd + click adds; click again to clear.</li>
+<li>Click the chevron of a group to fold or unfold it without selecting.</li>
+<li>Highlight: when another visual filters this one, the other tasks are dimmed and groups with highlighted tasks are outlined; no row is hidden.</li>
+<li>Bookmarks restore the selection. Right-click opens the Power BI context menu. Report page tooltips are supported.</li>
+<li>When the report author turns interactions off, clicks do not filter.</li>
+</ul>
+</div>
+
+<h2 id="accessibility">Accessibility</h2>
+<div class="card">
+<ul>
+<li>Keyboard: Tab into the rows; ↑/↓ move, Home/End and Page Up/Down jump, → unfolds a group, ← folds it or goes to its parent, Enter or Space selects, Ctrl+Enter adds to the selection, Esc clears, Shift+F10 or the context-menu key opens the menu. The focused row shows its tooltip.</li>
+<li>Rows are exposed to screen readers as a tree, with level, folded/unfolded and selected state.</li>
+<li>High contrast: Automatic follows the Windows contrast theme, or force it On in the Accessibility card. Bars use the system colors, the baseline is a dashed outline and late tasks keep their "!".</li>
+<li>Late tasks, broken links and warnings are marked with a sign or a line style as well as a color.</li>
+<li>Text scales with the size of the visual, never below the Minimum text size; focus color and width are set in the Accessibility card.</li>
+</ul>
+</div>
+
+<h2 id="languages">Languages</h2>
+<p>The visual's own texts follow the report's language: English, Spanish, Portuguese (Brazil and Portugal), French, German, Italian,
+Dutch, Polish, Japanese, Chinese (Simplified) and Korean — 12 languages. Dates and month names use the report's locale.</p>
+
+<h2 id="contact">Support &amp; contact</h2>
+<div class="contact-box"><div class="icon">✉</div><div>
+<h3>Questions, bugs, ideas</h3>
+<p>Write to <a href="mailto:support@tcviz.com">support@tcviz.com</a> — a person reads and replies — or open a thread in
+<a href="https://github.com/tinocallarisa-web/gantt-chart/discussions" target="_blank">GitHub Discussions</a>. Bugs: <a href="https://github.com/tinocallarisa-web/gantt-chart/issues" target="_blank">GitHub Issues</a>.</p>
+</div></div>
+
+</div>
+<footer>
+  <div style="margin-bottom:10px;">
+    <a href="https://tinocallarisa-web.github.io/gantt-chart/support.html">Documentation</a>
+    <a href="https://tinocallarisa-web.github.io/gantt-chart/privacy.html">Privacy Policy</a>
+    <a href="https://tinocallarisa-web.github.io/gantt-chart/terms.html">Terms of Use</a>
+    <a href="https://tinocallarisa-web.github.io/gantt-chart/changelog.html">Changelog</a>
+    <a href="https://github.com/tinocallarisa-web/gantt-chart/discussions" target="_blank">Discussions</a>
+    <a href="https://github.com/tinocallarisa-web/gantt-chart" target="_blank">GitHub</a>
+    <a href="https://tcviz.com" target="_blank">tcviz.com</a>
+  </div>
+  <p>© 2026 TCViz · Gantt Chart by TCViz · <a href="mailto:support@tcviz.com">support@tcviz.com</a></p>
+</footer>
+<script>
+(function () {
+  'use strict';
+
+  // ── Nav highlight (in-page anchors only) ────────────────────────────────────
+  document.querySelectorAll('nav a[href^="#"]').forEach(function (a) {
+    a.addEventListener('click', function () {
+      document.querySelectorAll('nav a').forEach(function (x) { x.classList.remove('active'); });
+      a.classList.add('active');
+    });
+  });
+
+  // ── Documentation search ────────────────────────────────────────────────────
+  var input  = document.getElementById('docsearch');
+  var clear  = document.getElementById('searchclear');
+  var status = document.getElementById('searchstatus');
+  var wrap   = document.querySelector('.wrap');
+  if (!input || !wrap) { return; }
+
+  var HIDE = 'is-hidden';
+
+  // Atomic searchable units: one FAQ entry, one table row, one card.
+  var units = [];
+  function add(el) {
+    if (units.some(function (u) { return u.el === el; })) { return; }
+    units.push({ el: el, html: el.innerHTML, text: (el.textContent || '').toLowerCase() });
+  }
+  wrap.querySelectorAll('details').forEach(add);
+  wrap.querySelectorAll('table tr').forEach(function (tr) {
+    if (tr.querySelector('th')) { return; }   // header rows follow their table
+    add(tr);
+  });
+  wrap.querySelectorAll('.card, .contact-box').forEach(add);
+
+  // Sections: an <h2> plus every sibling up to the next <h2>.
+  var sections = [];
+  var current = null;
+  Array.prototype.forEach.call(wrap.children, function (el) {
+    if (el.tagName === 'H2') {
+      current = { head: el, body: [] };
+      sections.push(current);
+    } else if (current) {
+      current.body.push(el);
+    }
+  });
+  // Each body element remembers which units live inside it.
+  sections.forEach(function (sec) {
+    sec.body.forEach(function (b) {
+      b._units = units.filter(function (u) { return b === u.el || b.contains(u.el); });
+      if (!b._units.length) { b._html = b.innerHTML; }
+    });
+  });
+
+  function escapeRe(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function escapeHtml(t) {
+    return t.replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });
+  }
+
+  function highlight(el, terms) {
+    var re = new RegExp('(' + terms.map(escapeRe).join('|') + ')', 'gi');
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var nodes = [], n;
+    while ((n = walker.nextNode())) { nodes.push(n); }
+    nodes.forEach(function (node) {
+      var txt = node.nodeValue;
+      re.lastIndex = 0;
+      if (!re.test(txt)) { return; }
+      re.lastIndex = 0;
+      var span = document.createElement('span');
+      span.innerHTML = escapeHtml(txt).replace(re, '<mark>$1</mark>');
+      node.parentNode.replaceChild(span, node);
+    });
+  }
+
+  function showAll() {
+    units.forEach(function (u) { u.el.classList.remove(HIDE); u.el.innerHTML = u.html; });
+    sections.forEach(function (sec) {
+      sec.head.classList.remove(HIDE);
+      sec.body.forEach(function (b) {
+        b.classList.remove(HIDE);
+        if (b._html !== undefined) { b.innerHTML = b._html; }
+      });
+    });
+    status.textContent = '';
+    clear.hidden = true;
+  }
+
+  function run(q) {
+    q = (q || '').trim();
+    if (q.length < 2) { showAll(); return; }
+    clear.hidden = false;
+
+    var terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var hits = 0;
+
+    units.forEach(function (u) {
+      u.el.innerHTML = u.html;
+      var match = terms.every(function (t) { return u.text.indexOf(t) !== -1; });
+      u.el.classList.toggle(HIDE, !match);
+      if (match) {
+        hits++;
+        highlight(u.el, terms);
+        if (u.el.tagName === 'DETAILS') { u.el.open = true; }
+      }
+    });
+
+    sections.forEach(function (sec) {
+      var anyVisible = false;
+      sec.body.forEach(function (b) {
+        var visible;
+        if (b._units.length) {
+          visible = b._units.some(function (u) { return !u.el.classList.contains(HIDE); });
+        } else {
+          b.innerHTML = b._html;
+          var txt = (b.textContent || '').toLowerCase();
+          visible = terms.every(function (t) { return txt.indexOf(t) !== -1; });
+          if (visible) { highlight(b, terms); }
+        }
+        b.classList.toggle(HIDE, !visible);
+        if (visible) { anyVisible = true; }
+      });
+      sec.head.classList.toggle(HIDE, !anyVisible);
+    });
+
+    status.textContent = hits
+      ? hits + ' result' + (hits === 1 ? '' : 's') + ' for “' + q + '”'
+      : 'No results for “' + q + '”. Try a Format pane setting name, or email support@tcviz.com.';
+  }
+
+  var timer;
+  input.addEventListener('input', function () {
+    clearTimeout(timer);
+    timer = setTimeout(function () { run(input.value); }, 120);
+  });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { input.value = ''; showAll(); }
+  });
+  clear.addEventListener('click', function () { input.value = ''; showAll(); input.focus(); });
+
+  // Deep link: support.html?q=license
+  var qp = new URLSearchParams(location.search).get('q');
+  if (qp) { input.value = qp; run(qp); }
+})();
+</script>
+</body>
+</html>
