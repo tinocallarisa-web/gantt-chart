@@ -354,7 +354,9 @@ export class Visual implements IVisual {
         // Comprobado: una columna que no es Fecha llega sumada (Sum de números de serie). No se dibuja con eso.
         for (const col of [startCol, endCol]) if (col && !col.source.type?.dateTime) { this.problema = "notDate"; return; }
 
-        const groupCols = cats.filter(x => x.source.roles?.["group"]).slice(0, 3);
+        // Orden del pozo (rolesIndex), no el de llegada: Project encima de Phase aunque Power BI los mande al revés.
+        const idx = (x: powerbi.DataViewCategoryColumn) => ((x.source as any).rolesIndex?.["group"]?.[0] ?? 0) as number;
+        const groupCols = cats.filter(x => x.source.roles?.["group"]).sort((a, b) => idx(a) - idx(b)).slice(0, 3);
         const idCol = c("taskId"), legCol = c("legend"), resCol = c("resource"), predCol = c("predecessors");
         const msCol = c("milestone") || v("milestone"), progCol = v("progress"), statusCol = v("statusDate");
         const tipCols = vals.filter(x => x.source.roles?.["tooltips"]);
