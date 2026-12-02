@@ -104,6 +104,20 @@ def plan(n_extra=0):
     return filas
 
 
+def latas():
+    """Dataset realista de tools/datos_ejemplo.py (línea de latas de Begudes Nord), con plan (Baseline)."""
+    import openpyxl
+    ruta = "C:/tcviz/test_visuales/Gantt/Gantt_Canning_Line.xlsx"
+    ws = openpyxl.load_workbook(ruta).active
+    filas = []
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        proj, phase, tid, task, s_, e_, prog, ms, pred, owner, bs, be = r
+        filas.append({"id": tid, "proj": proj, "phase": phase, "task": task, "start": s_.date(), "end": e_.date(), "prog": prog,
+                      "ms": "TRUE" if ms else None, "pred": pred, "owner": owner, "bstart": bs.date(), "bend": be.date()})
+    random.shuffle(filas)
+    return filas
+
+
 def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     src = {"displayName": name, "queryName": query, "roles": {role: True}, "type": {"dateTime": True} if date_ else ({"numeric": True} if measure else {"text": True})}
     if fmt: src["format"] = fmt
@@ -111,7 +125,7 @@ def col(name, query, role, vals, fmt=None, measure=False, date_=False):
     return {"source": src, "values": vals}
 
 
-def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None):
+def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource=False, objects=None, status=False, hl=None, task=True, sin_inicio=None, baseline=False):
     D = lambda x: {"__d": x.isoformat()} if x is not None else None
     if sin_inicio:
         filas = [dict(f, start=None) if sin_inicio(f) else f for f in filas]
@@ -129,6 +143,9 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
     vals = [col("First Start", "Min(Plan.Start)", "start", [D(f["start"]) for f in filas], "D", True, True),
             col("First End", "Min(Plan.End)", "end", [D(f["end"]) for f in filas], "D", True, True),
             col("Sum of Progress", "Sum(Plan.Progress)", "progress", [f["prog"] for f in filas], "0%", True)]
+    if baseline:
+        vals.append(col("First Baseline Start", "Min(Plan.Baseline Start)", "baselineStart", [D(f["bstart"]) for f in filas], "D", True, True))
+        vals.append(col("First Baseline End", "Min(Plan.Baseline End)", "baselineEnd", [D(f["bend"]) for f in filas], "D", True, True))
     if status:
         vals.append(col("Status date", "Max(Plan.Status)", "statusDate", [D(STATUS) for _ in filas], "D", True, True))
     if hl:
@@ -178,6 +195,11 @@ async def main():
         await shot(b, "08_big_fit", dataview(plan(1500), status=True), 1100, 620)
         await shot(b, "09_big_nofit", dataview(plan(1500), status=True, objects={"layout": {"fitToFrame": False}}), 1100, 620)
         await shot(b, "15_one_date", dataview(plan(300), status=True, sin_inicio=lambda f: f["id"] > 20), 1100, 620)
+        L = latas()
+        await shot(b, "17_baseline", dataview(L, legend=True, deps=True, baseline=True), 1100, 700)
+        await shot(b, "18_baseline_slipcol", dataview(L, baseline=True, objects={"baseline": {"slipColumn": True}}), 1100, 700)
+        await shot(b, "19_baseline_report", dataview(L, baseline=True), 640, 360)
+        await shot(b, "20_baseline_free", dataview(L, baseline=True), 1100, 700)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

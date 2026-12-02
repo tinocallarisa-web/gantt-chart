@@ -23,6 +23,9 @@ export interface Entrada {
     progress?: Valor[];
     milestone?: Valor[];
     predecessors?: Valor[];
+    /** Plan aprobado (Baseline start / end): se compara con Start/End reales. */
+    planStart?: Valor[];
+    planEnd?: Valor[];
     /** highlights de Start (o de la primera medida con highlights); null = sin resaltado en el informe */
     resalte?: Valor[] | null;
     /** Orden de filas y grupos: fecha de inicio (por defecto), nombre u orden del modelo (orden de llegada). */
@@ -44,6 +47,10 @@ export interface Tarea {
     predecesoras: string[];
     resaltada: boolean;
     avisos: CodigoAviso[];
+    planInicio: Dia | null;
+    planFin: Dia | null;
+    /** Días de retraso del fin frente al plan (+ tarde, − antes); null sin fin real o sin plan. */
+    desvio: number | null;
 }
 
 export interface Grupo {
@@ -58,6 +65,9 @@ export interface Grupo {
     nTareas: number;             // tareas (sin hitos) en todo el subárbol
     soloHitos: boolean;
     resaltados: number;          // tareas resaltadas en el subárbol
+    planInicio: Dia | null;
+    planFin: Dia | null;
+    desvio: number | null;       // fin del grupo frente al fin planificado del grupo
 }
 
 export interface Enlace {
@@ -75,6 +85,11 @@ export interface Modelo {
     hayResalte: boolean;
     conHora: boolean;            // alguna fecha trae hora ≠ 00:00 (se trunca al día, con aviso)
     rango: { inicio: Dia; fin: Dia } | null;
+    /** Hay alguna fecha de plan. El rango del plan va aparte: sin Pro no debe ensanchar la escala. */
+    hayPlan: boolean;
+    rangoPlan: { inicio: Dia; fin: Dia } | null;
+    /** Tareas e hitos sin terminar cuyo fin va detrás del plan. */
+    trasPlan: number;
     cuentas: { tareas: number; hitos: number; sinFechas: number; finAntesInicio: number; progresoFueraRango: number; progresoMezclado: number; duplicadas: number; unaFecha: number };
 }
 
@@ -128,7 +143,7 @@ export function escalaDeProgreso(vals: Valor[] | undefined): "0-1" | "0-100" | "
 }
 
 function grupoVacio(clave: string, nombre: string, nivel: number): Grupo {
-    return { clave, nombre, nivel, grupos: [], tareas: [], inicio: null, fin: null, progreso: null, nTareas: 0, soloHitos: false, resaltados: 0 };
+    return { clave, nombre, nivel, grupos: [], tareas: [], inicio: null, fin: null, progreso: null, nTareas: 0, soloHitos: false, resaltados: 0, planInicio: null, planFin: null, desvio: null };
 }
 
 function ordenarTareas(a: Tarea, b: Tarea): number {
@@ -163,7 +178,16 @@ function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
             if (fin === null || x > fin) fin = x;
         }
     };
+    let pIni: Dia | null = null, pFin: Dia | null = null;
+    const abarcarPlan = (i: Dia | null, f: Dia | null) => {
+        for (const x of [i, f]) {
+            if (x === null) continue;
+            if (pIni === null || x < pIni) pIni = x;
+            if (pFin === null || x > pFin) pFin = x;
+        }
+    };
     for (const t of g.tareas) {
+        abarcarPlan(t.planInicio, t.planFin);
         if (t.resaltada) resaltados++;
         if (t.hito) {
             hitos++;
@@ -183,6 +207,7 @@ function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
     for (const h of g.grupos) {
         const r = resumir(h);
         abarcar(h.inicio, h.fin);
+        abarcarPlan(h.planInicio, h.planFin);
         peso += r.peso;
         hecho += r.hecho;
         nTareas += h.nTareas;
@@ -195,6 +220,9 @@ function resumir(g: Grupo): { peso: number; hecho: number; hitos: number } {
     g.resaltados = resaltados;
     g.soloHitos = nTareas === 0 && hitos > 0;
     g.progreso = peso > 0 ? hecho / peso : null;
+    g.planInicio = pIni;
+    g.planFin = pFin;
+    g.desvio = fin !== null && pFin !== null ? (fin as number) - (pFin as number) : null;
     return { peso, hecho, hitos };
 }
 
@@ -266,12 +294,19 @@ export function construir(e: Entrada): Modelo {
         else if (!hito && (inicio === null || fin === null)) { avisos.push("unaFecha"); cuentas.unaFecha++; }
         else if (inicio !== null && fin !== null && fin < inicio) { avisos.push("finAntesInicio"); cuentas.finAntesInicio++; }
 
+        // Plan: un hito con una sola fecha de plan la usa para las dos; una tarea con una sola no dibuja barra de plan,
+        // pero su fin planificado sí sirve para el desvío.
+        let planInicio = aDia(e.planStart?.[i]), planFin = aDia(e.planEnd?.[i]);
+        if (hito && planInicio === null) planInicio = planFin;
+        if (hito && planFin === null) planFin = planInicio;
+        const desvio = fin !== null && planFin !== null ? fin - planFin : null;
+
         const clave = id !== null ? `id${SEP}${id}` : `r${SEP}${ruta.join(SEP)}${SEP}${nombre}`;
         const t: Tarea = {
             fila: i, clave, id, nombre, ruta, inicio, fin, progreso, hito,
             predecesoras: e.predecessors ? partirPredecesoras(e.predecessors[i]) : [],
             resaltada: hayResalte && e.resalte![i] !== null && e.resalte![i] !== undefined,
-            avisos,
+            avisos, planInicio, planFin, desvio,
         };
         const previa = vistas.get(clave);
         if (previa) {
@@ -322,9 +357,16 @@ export function construir(e: Entrada): Modelo {
         }
     }
 
+    let trasPlan = 0, hayPlan = false;
+    for (const t of tareas) {
+        if (t.planInicio !== null || t.planFin !== null) hayPlan = true;
+        if (t.desvio !== null && t.desvio > 0 && !(t.progreso !== null && t.progreso >= 0.9999)) trasPlan++;
+    }
     return {
         raiz, tareas, enlaces, predecesorasNoEncontradas: noEncontradas, escalaProgreso: escala, hayResalte, conHora,
         rango: raiz.inicio !== null && raiz.fin !== null ? { inicio: raiz.inicio, fin: raiz.fin } : null,
+        hayPlan, trasPlan,
+        rangoPlan: raiz.planInicio !== null && raiz.planFin !== null ? { inicio: raiz.planInicio, fin: raiz.planFin } : null,
         cuentas,
     };
 }

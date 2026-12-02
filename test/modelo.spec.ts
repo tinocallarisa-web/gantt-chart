@@ -203,3 +203,33 @@ test("tarea con una sola fecha (sin inicio o sin fin): se marca, no se dibuja co
     assert.ok(!m.tareas[1].avisos.includes("unaFecha"));      // hito con una fecha: normal
     assert.equal(m.cuentas.unaFecha, 2);
 });
+
+test("plan frente a real: desvío del fin en días, plan del grupo y tareas detrás del plan", () => {
+    // Code (id 3) termina el 14-04 y estaba planificada para el 09-04: +5. Testing (id 4) termina antes de plan: −3.
+    const m = construir(plan({
+        planStart: [D(2027, 3, 22), D(2027, 4, 1), D(2027, 4, 3), D(2027, 10, 1), null],
+        planEnd: [D(2027, 3, 31), null, D(2027, 4, 9), D(2027, 10, 17), null],
+    }));
+    const [wire, review, code, test4, test5] = m.tareas.slice().sort((a, b) => a.fila - b.fila);
+    assert.equal(wire.desvio, 0);
+    assert.equal(code.desvio, 5);
+    assert.equal(test4.desvio, -3);
+    assert.equal(test5.desvio, null);                        // sin plan: sin desvío, no cuenta como 0
+    assert.equal(review.planFin, dia(2027, 4, 1));           // hito con una sola fecha de plan: la usa para las dos
+    assert.equal(review.desvio, 1);
+    const alpha = grupo(m, "Alpha");
+    assert.equal(alpha.planInicio, dia(2027, 3, 22));
+    assert.equal(alpha.planFin, dia(2027, 4, 9));
+    assert.equal(alpha.desvio, 5);                           // fin real 14-04 frente a fin plan 09-04
+    assert.equal(m.hayPlan, true);
+    assert.equal(m.trasPlan, 1);                             // Code al 50 %; Review (+1) está hecho y no cuenta
+    assert.deepEqual(m.rangoPlan, { inicio: dia(2027, 3, 22), fin: dia(2027, 10, 17) });
+    assert.deepEqual(m.rango, { inicio: dia(2027, 3, 22), fin: dia(2027, 10, 21) });   // el real no se mezcla con el plan
+});
+
+test("sin campo de plan: hayPlan falso y ningún desvío", () => {
+    const m = construir(plan());
+    assert.equal(m.hayPlan, false);
+    assert.equal(m.rangoPlan, null);
+    assert.ok(m.tareas.every(t => t.desvio === null));
+});
