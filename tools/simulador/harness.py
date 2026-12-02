@@ -148,7 +148,7 @@ async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None):
     await pg.add_script_tag(content=STUB)
     await pg.add_script_tag(path=BUNDLE)
     await pg.evaluate("(g) => { window.__v = powerbi.visuals.plugins[g].create({ element: document.getElementById('host'), host: __host }); }", GUID)
-    await pg.evaluate("([dv, W, H, vm]) => __v.update({ dataViews: dv ? [__fix(dv)] : [], viewport: {width: W, height: H}, type: 2, operationKind: 0, viewMode: vm })",
+    await pg.evaluate("([dv, W, H, vm]) => { window.__dvUlt = dv ? __fix(dv) : null; window.__vpUlt = {width: W, height: H}; __v.update({ dataViews: dv ? [window.__dvUlt] : [], viewport: window.__vpUlt, type: 2, operationKind: 0, viewMode: vm }); }",
                       [dv, W, H, view])
     await pg.wait_for_timeout(500)
     if accion:
@@ -195,6 +195,14 @@ async def main():
             await pg.wait_for_timeout(200)
             despues = await pg.evaluate(ESTADO)
             print("    abrir", hit, "| antes", antes, "| después", despues)
+            # Como Desktop: persistProperties devuelve un update de datos con las mismas filas y el estado guardado.
+            await pg.wait_for_timeout(900)
+            await pg.evaluate("""() => { const o = __v.__lastOpt || null; const p = window.__persist; if (!p) return 'sin persist';
+                const dv = window.__dvUlt; dv.metadata.objects = Object.assign({}, dv.metadata.objects || {}, { state: p.merge[0].properties });
+                __v.update({ dataViews: [dv], viewport: window.__vpUlt, type: 2, operationKind: 0, viewMode: 1 }); return 'ok'; }""")
+            await pg.wait_for_timeout(200)
+            abierto = await pg.evaluate(f"() => document.querySelector(\"g[data-k='g:{hit}']\").getAttribute('aria-expanded')")
+            print("    tras guardar el estado, sigue abierto:", abierto)
         await shot(b, "16_open_fit", dataview(plan(300), status=True), 1100, 620, accion=abrir_plegado_por_fit)
         await shot(b, "14_tooltip", dataview(P, status=True), 900, 520,
                    accion=lambda pg: pg.hover("g[data-k^='t:'] rect.tcg-hit"))

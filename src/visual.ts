@@ -124,6 +124,7 @@ export class Visual implements IVisual {
     private plegados = new Set<string>();
     private plegadosBase = "";
     private desplegadoAMano = false;
+    private firma = "";
     /** Plegados efectivos de la vista (los del usuario + los que pone Fit to frame). */
     private plegadosVista = new Set<string>();
     /** Plegados que puso Fit y se fijaron al abrir un grupo a mano: Fit los recupera cuando cambian los datos. */
@@ -256,13 +257,17 @@ export class Visual implements IVisual {
             this.s = readSettings(dv?.metadata?.objects);
             this.formatMode = !!(options as any).formatMode;
             this.subSelectionHelper.setFormatMode(this.formatMode);
+            this.leer(dv);
             // Un cambio de datos (filtro, campo) devuelve el control a "Fit to frame" aunque se desplegara a mano.
-            if (((options.type ?? 0) & 2) !== 0) {
+            // Solo si cambian las tareas: guardar el plegado (persistProperties) también llega como update de datos,
+            // y reiniciar ahí volvía a plegar el grupo recién abierto (Desktop, 02-12-2026: hacían falta dos clics).
+            const firma = this.firmaDatos();
+            if (firma !== this.firma) {
+                this.firma = firma;
                 this.desplegadoAMano = false;
                 this.plegadosDeFit.forEach(k => this.plegados.delete(k));
                 this.plegadosDeFit.clear();
             }
-            this.leer(dv);
             if (this.modelo) this.requestLicense();
             this.draw();
             this.updateOutlines(options);
@@ -452,6 +457,15 @@ export class Visual implements IVisual {
         const walk = (g: Grupo) => { m = Math.max(m, g.nivel); g.grupos.forEach(walk); };
         if (this.modelo) this.modelo.raiz.grupos.forEach(walk);
         return m;
+    }
+
+    /** Huella de las tareas que se dibujan (qué filas y con qué fechas), sin las propiedades del panel. */
+    private firmaDatos(): string {
+        if (!this.modelo) return "";
+        let h = 0;
+        const mezclar = (x: string) => { for (let i = 0; i < x.length; i++) h = (Math.imul(h, 31) + x.charCodeAt(i)) | 0; };
+        for (const t of this.modelo.tareas) mezclar(t.clave + "|" + t.inicio + "|" + t.fin + ";");
+        return this.modelo.tareas.length + ":" + h;
     }
 
     private toggle(clave: string): void {
