@@ -267,3 +267,21 @@ test("Work pondera el progreso del grupo y el avance frente al plan; sin Work, l
     assert.equal(sinUno.cuentas.sinEsfuerzo, 1);
     assert.equal(Math.round(grupo(sinUno, "P").progreso! * 100), 100);
 });
+
+test("retraso heredado y añadido por tarea: la cadena suma el desvío final sin contar dos veces", () => {
+    // Specs +3 → RFQ +3 → Selection +7 → Filler +17 (como la línea de latas): añadido 3, 0, 4, 10.
+    const fin = [D(2027, 1, 18), D(2027, 1, 30), D(2027, 2, 13), D(2027, 4, 4)];
+    const plan = [D(2027, 1, 15), D(2027, 1, 27), D(2027, 2, 6), D(2027, 3, 18)];
+    const m = construir({ filas: 4, task: ["Specs", "RFQ", "Selection", "Filler"], taskId: ["a", "b", "c", "d"],
+        start: [D(2027, 1, 1), D(2027, 1, 19), D(2027, 1, 31), D(2027, 2, 14)], end: fin,
+        planStart: [D(2027, 1, 1), D(2027, 1, 16), D(2027, 1, 28), D(2027, 2, 7)], planEnd: plan,
+        predecessors: [null, "a", "b", "c"] });
+    const t = (id: string) => m.tareas.find(x => x.id === id)!;
+    assert.deepEqual(["a", "b", "c", "d"].map(id => t(id).desvio), [3, 3, 7, 17]);
+    assert.deepEqual(["a", "b", "c", "d"].map(id => t(id).anadido), [3, 0, 4, 10]);
+    assert.equal(["a", "b", "c", "d"].reduce((s, id) => s + t(id).anadido!, 0), 17);
+    assert.equal(t("d").heredado, 7);
+    // Sin Predecessors no se inventa: null
+    const sin = construir({ filas: 1, task: ["X"], start: [D(2027, 1, 1)], end: [D(2027, 1, 5)], planStart: [D(2027, 1, 1)], planEnd: [D(2027, 1, 3)] });
+    assert.equal(sin.tareas[0].anadido, null);
+});

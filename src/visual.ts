@@ -59,6 +59,11 @@ interface Fila { tipo: "g" | "t"; nivel: number; g?: Grupo; t?: Tarea; key: stri
 
 interface Columna { id: string; titulo: string; ancho: number; alinear: "start" | "end"; valor: (f: Fila) => string; color?: (f: Fila) => string | null; }
 
+/** "Sum of Work (h)" / "Suma de Work (h)" → "Work (h)": la unidad sin la agregación implícita de Power BI. */
+function sinAgregacion(n: string): string {
+    return n.replace(/^(Sum of|Suma de|Soma de|Somme de|Summe von|Somma di|Som van|Suma)\s+/i, "") || n;
+}
+
 // ─── Color ────────────────────────────────────────────────────────────────────
 function hexToRgb(hex: string): [number, number, number] | null {
     const m = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec((hex || "").trim());
@@ -372,7 +377,7 @@ export class Visual implements IVisual {
         this.nombres = {
             // Start/End por el nombre del pozo: el del campo llega con la agregación ("First Start", "Primera fecha: …").
             task: taskCol.source.displayName, start: this.t("Role_start", "Start"), end: this.t("Role_end", "End"), progress: progCol?.source.displayName ?? this.t("Role_progress", "% Complete"),
-            duration: this.t("UI_Duration", "Duration"), work: workCol?.source.displayName ?? "", resource: resCol?.source.displayName ?? "", groups: groupCols.map(g => g.source.displayName),
+            duration: this.t("UI_Duration", "Duration"), work: sinAgregacion(workCol?.source.displayName ?? ""), resource: resCol?.source.displayName ?? "", groups: groupCols.map(g => g.source.displayName),
         };
         this.conHoraEnStart = /[hH]/.test(String(startCol?.source.format ?? ""));
         const resalteCol = [startCol, endCol, progCol, durCol].find(x => x?.highlights);
@@ -684,12 +689,24 @@ export class Visual implements IVisual {
                 valor: f => this.textoDesvio(f.tipo === "g" ? f.g!.desvio : f.t!.desvio, false),
                 color: f => { const d = f.tipo === "g" ? f.g!.desvio : f.t!.desvio; return d !== null && d > 0 ? (this.hc().on ? this.hc().fg : s.lateColor) : null; } });
         }
+        if (s.behindColumn && this.planVisible) {
+            // Trabajo por detrás del plan a la fecha de corte (días-tarea o unidades de Work): + = atraso, como Slip.
+            const titulo = this.t("UI_BehindCol", "Behind");
+            const dif = (f: Fila): number | null => {
+                const av = avanceFrentePlan(f.tipo === "g" ? f.g! : f.t!, this.corte);
+                return av ? (av.esperado - av.hecho) * av.peso : null;
+            };
+            const txt = (v: number | null) => v === null ? "" : Math.abs(v) < 0.05 ? "0" : (v > 0 ? "+" : "−") + (Math.round(Math.abs(v) * 10) / 10).toLocaleString(this.locale);
+            extra.push({ id: "behind", titulo, ancho: Math.ceil(Math.max(anchoTxt("+9999.9"), anchoTxt(titulo, s.gridHeaderBold))), alinear: "end",
+                valor: f => txt(dif(f)),
+                color: f => { const v = dif(f); return v !== null && v >= 0.05 ? (this.hc().on ? this.hc().fg : s.lateColor) : null; } });
+        }
         if (s.showDuration) extra.push({ id: "duration", titulo: this.t("UI_DurShort", "Days"), ancho: Math.ceil(Math.max(anchoTxt("9999"), anchoTxt(this.t("UI_DurShort", "Days"), s.gridHeaderBold))), alinear: "end", valor: durDe });
         const tope = s.gridWidth > 0 ? W * s.gridWidth / 100 : W * 0.4;
         // Nombre con tope del 60 % de la rejilla; después se quitan columnas en orden Duration → End → Start → %.
         cols[0].ancho = Math.min(cols[0].ancho, Math.max(tope * 0.6, px.grid * 8));
         // Slip se pide a propósito: se quita después de las fechas.
-        const orden = ["duration", "end", "start", "slip", "progress"];
+        const orden = ["duration", "end", "start", "behind", "slip", "progress"];
         let todas = cols.concat(extra);
         while (todas.reduce((a, c) => a + c.ancho, 0) > tope && todas.length > 1) {
             const quitar = orden.find(id => todas.some(c => c.id === id));
@@ -1360,6 +1377,7 @@ export class Visual implements IVisual {
 
     /** Plan, desvío y estado (solo cuando el plan se dibuja). */
     private tooltipPlan(items: powerbi.extensibility.VisualTooltipDataItem[], pi: Dia | null, pf: Dia | null, d: number | null, prog: number | null, hito: boolean, x: Grupo | Tarea | null = null): void {
+        const tarea = x && !("grupos" in x) ? x : null;
         if (!this.planVisible || (pi === null && pf === null)) return;
         // La pregunta "¿vamos mejor o peor de lo esperado?": trabajo hecho frente al que el plan esperaba a la fecha de corte.
 
@@ -1369,10 +1387,39 @@ export class Visual implements IVisual {
             items.push({ displayName: this.t("UI_PlanStart", "Planned start"), value: fecha(pi) });
             items.push({ displayName: this.t("UI_PlanEnd", "Planned end"), value: fecha(pf) });
         }
-        if (d !== null) items.push({ displayName: this.t("UI_Slip", "Slip"),
-            value: d === 0 ? this.t("UI_OnPlan", "On plan")
+        if (d !== null) {
+            let v = d === 0 ? this.t("UI_OnPlan", "On plan")
                 : d > 0 ? this.t("UI_SlipLate", "{0} days behind plan").replace("{0}", String(d))
-                : this.t("UI_SlipEarly", "{0} days ahead of plan").replace("{0}", String(-d)) });
+                : this.t("UI_SlipEarly", "{0} days ahead of plan").replace("{0}", String(-d));
+            // Con dependencias: cuánto trae de sus predecesoras y cuánto añade ella.
+            if (tarea && tarea.heredado !== null && tarea.anadido !== null && tarea.heredado > 0)
+                v += " " + this.t("UI_SlipSplit", "({0} inherited, {1} added here)").replace("{0}", String(tarea.heredado)).replace("{1}", this.textoDesvio(tarea.anadido, false));
+            items.push({ displayName: this.t("UI_Slip", "Slip"), value: v });
+        }
+        if (x && "grupos" in x) {
+            // De dónde sale el desvío del grupo: la tarea más retrasada y la que más retraso añadió (si hay dependencias).
+            let peor: Tarea | null = null, causa: Tarea | null = null;
+            const walk = (g: Grupo) => {
+                for (const t of g.tareas) {
+                    if (t.desvio !== null && t.desvio > 0 && (!peor || t.desvio > peor.desvio!)) peor = t;
+                    if (t.anadido !== null && t.anadido > 0 && (!causa || t.anadido > causa.anadido!)) causa = t;
+                }
+                g.grupos.forEach(walk);
+            };
+            walk(x);
+            // Retraso que entra desde fuera del grupo: la predecesora externa más retrasada (p. ej. el permiso de Engineering
+            // que retrasa toda la obra civil). Sin esto, el grupo solo nombraba lo que añade dentro.
+            const dentro = new Set<Tarea>();
+            const recoger = (g: Grupo) => { g.tareas.forEach(t => dentro.add(t)); g.grupos.forEach(recoger); };
+            recoger(x);
+            let externa: Tarea | null = null;
+            for (const l of this.modelo!.enlaces)
+                if (dentro.has(l.hasta) && !dentro.has(l.desde) && l.desde.desvio !== null && l.desde.desvio > 0 && (!externa || l.desde.desvio > externa.desvio!)) externa = l.desde;
+            const pp = peor as Tarea | null, cc = causa as Tarea | null, ee = externa as Tarea | null;
+            if (ee) items.push({ displayName: this.t("UI_InheritedFrom", "Delay coming in from"), value: `${this.textoDesvio(ee.desvio)} · ${ee.nombre}` });
+            if (pp) items.push({ displayName: this.t("UI_LargestSlip", "Largest task slip"), value: `${this.textoDesvio(pp.desvio)} · ${pp.nombre}` });
+            if (cc) items.push({ displayName: this.t("UI_MostAdded", "Most delay added"), value: `${this.textoDesvio(cc.anadido)} · ${cc.nombre}` });
+        }
         const hecho = prog !== null && prog >= 0.9999;
         items.push({ displayName: this.t("UI_PlanStatus", "Status"),
             value: hecho ? this.t("UI_StDone", "Done") : d !== null && d > 0 ? this.t("UI_StLate", "Behind plan") : this.t("UI_StOnTrack", "On track") });
@@ -1653,6 +1700,7 @@ export class Visual implements IVisual {
                 col("baseline", "fill", "Baseline color", s.baseFill),
                 tog("baseline", "showSlip", "Show slip in days", s.showSlip),
                 tog("baseline", "slipColumn", "Slip column in the grid", s.slipColumn),
+                tog("baseline", "behindColumn", "Work behind column in the grid", s.behindColumn),
             ]),
             card("accessibility", "Accessibility", [
                 dd("accessibility", "highContrast", "High contrast", s.hcMode, [["auto", "Enum_hc_auto", "Automatic (Windows setting)"], ["on", "Enum_hc_on", "On"]]),

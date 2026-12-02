@@ -1084,6 +1084,13 @@
           "type": {
             "bool": true
           }
+        },
+        "behindColumn": {
+          "displayName": "Work behind column in the grid",
+          "displayNameKey": "Prop_baseline_behindColumn",
+          "type": {
+            "bool": true
+          }
         }
       }
     },

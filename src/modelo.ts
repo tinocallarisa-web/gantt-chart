@@ -55,6 +55,10 @@ export interface Tarea {
     peso: number;
     /** Días de retraso del fin frente al plan (+ tarde, − antes); null sin fin real o sin plan. */
     desvio: number | null;
+    /** Con Predecessors: el mayor desvío de sus predecesoras (lo que hereda) y lo que añade ella (desvio − heredado).
+     *  Sumando lo añadido a lo largo de una cadena sale el desvío final sin contar dos veces. null sin datos. */
+    heredado: number | null;
+    anadido: number | null;
 }
 
 export interface Grupo {
@@ -318,7 +322,7 @@ export function construir(e: Entrada): Modelo {
             fila: i, clave, id, nombre, ruta, inicio, fin, progreso, hito,
             predecesoras: e.predecessors ? partirPredecesoras(e.predecessors[i]) : [],
             resaltada: hayResalte && e.resalte![i] !== null && e.resalte![i] !== undefined,
-            avisos, planInicio, planFin, desvio, peso,
+            avisos, planInicio, planFin, desvio, peso, heredado: null, anadido: null,
         };
         const previa = vistas.get(clave);
         if (previa) {
@@ -369,6 +373,18 @@ export function construir(e: Entrada): Modelo {
         }
     }
 
+    // Retraso heredado y añadido (solo con Predecessors y plan). Una predecesora sin desvío conocido no aporta.
+    if (e.predecessors) {
+        const entrantes = new Map<Tarea, Tarea[]>();
+        for (const l of enlaces) { const a = entrantes.get(l.hasta); if (a) a.push(l.desde); else entrantes.set(l.hasta, [l.desde]); }
+        for (const t of tareas) {
+            if (t.desvio === null) continue;
+            let h: number | null = null;
+            for (const p of entrantes.get(t) ?? []) if (p.desvio !== null) h = h === null ? p.desvio : Math.max(h, p.desvio);
+            t.heredado = Math.max(0, h ?? 0);          // adelantos de la predecesora no restan
+            t.anadido = t.desvio - t.heredado;
+        }
+    }
     let trasPlan = 0, hayPlan = false;
     for (const t of tareas) {
         if (t.planInicio !== null || t.planFin !== null) hayPlan = true;

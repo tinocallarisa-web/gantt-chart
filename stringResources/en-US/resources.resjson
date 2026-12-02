@@ -150,6 +150,7 @@
   "Prop_baseline_fill": "Baseline color",
   "Prop_baseline_showSlip": "Show slip in days",
   "Prop_baseline_slipColumn": "Slip column in the grid",
+  "Prop_baseline_behindColumn": "Work behind column in the grid",
   "Obj_dependencies": "Dependencies (Pro)",
   "Prop_dependencies_show": "Show arrows",
   "Prop_dependencies_color": "Arrow color",

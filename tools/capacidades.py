@@ -149,6 +149,7 @@ OBJETOS = {
         ("fill", C, "Baseline color"),
         ("showSlip", B, "Show slip in days"),
         ("slipColumn", B, "Slip column in the grid"),
+        ("behindColumn", B, "Work behind column in the grid"),
     ]),
     "dependencies": ("Dependencies (Pro)", [
         ("show", B, "Show arrows"),
