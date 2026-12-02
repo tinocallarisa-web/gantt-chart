@@ -35,7 +35,7 @@ window.powerbi = { visuals: { plugins: {} }, extensibility: {} };
   tooltipService: { show(o){ window.__tip = o; }, move(){}, hide(){} },
   subSelectionService: { subSelect(){}, updateRegionOutlines(){} },
   hostCapabilities: { allowInteractions: true }, locale: (window.__loc || 'en-US'),
-  colorPalette: { isHighContrast:false, foreground:{value:'#252423'}, background:{value:'#FFFFFF'}, foregroundSelected:{value:'#1AEBFF'},
+  colorPalette: { isHighContrast: !!window.__hc, foreground:{value: window.__hc ? '#FFFFFF' : '#252423'}, background:{value: window.__hc ? '#000000' : '#FFFFFF'}, foregroundSelected:{value: window.__hc ? '#FFFF00' : '#1AEBFF'},
     foregroundNeutralSecondary:{value:'#605E5C'}, foregroundNeutralLight:{value:'#E1DFDD'}, backgroundNeutral:{value:'#E1DFDD'}, hyperlink:{value:'#118DFF'},
     getColor(k){ if (!(k in pmap)) pmap[k] = PAL[(pi++) % PAL.length]; return {value: pmap[k]}; } },
   fetchMoreData(){ return false; }, persistProperties(o){ window.__persist = o; }, launchUrl(){}, displayWarningIcon(){}, hideWarningIcon(){},
@@ -164,7 +164,7 @@ def dataview(filas, groups=("proj", "phase"), legend=False, deps=False, resource
             "categorical": {"categories": cats, "values": vals}}
 
 
-async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None):
+async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None, hc=False):
     pg = await browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=dpr)
     errs = []
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" else None)
@@ -172,6 +172,7 @@ async def shot(browser, name, dv, W, H, view=1, dpr=2, accion=None, loc=None):
     await pg.set_content(f"<html><body style='margin:0;background:#FFFFFF'><div id='host' style='position:relative;width:{W}px;height:{H}px;overflow:hidden'></div></body></html>")
     await pg.add_style_tag(path=CSS)
     if loc: await pg.add_script_tag(content=f"window.__loc = '{loc}';")
+    if hc: await pg.add_script_tag(content="window.__hc = true;")
     await pg.add_script_tag(content=STUB)
     await pg.add_script_tag(path=BUNDLE)
     await pg.evaluate("(g) => { window.__v = powerbi.visuals.plugins[g].create({ element: document.getElementById('host'), host: __host }); }", GUID)
@@ -255,6 +256,7 @@ async def main():
                             {"bars": {"fill": {"solid": {"color": "#107C10"}}}}) for f in L]   # regla: hecho verde, pendiente rojo
         await shot(b, "34_fx_rule", dvfx, 1000, 560)
         await shot(b, "35_label_pct", dataview(L, legend=True, deps=True, baseline=True, work=True, objects={"bars": {"labelContent": "progress"}, "style": {"template": "ledger"}}), 1100, 620)
+        await shot(b, "36_hc_windows", dataview(L, legend=True, deps=True, baseline=True), 1100, 620, hc=True)
         await shot(b, "10_landing", None, 640, 400)
         await shot(b, "11_no_task", dataview(P, task=False), 640, 400)
         for st in ("boardroom", "aurora"):

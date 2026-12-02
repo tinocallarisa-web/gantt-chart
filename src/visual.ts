@@ -610,7 +610,8 @@ export class Visual implements IVisual {
         this.criticaVisible = this.proActive && s.depCritical && this.modelo.tareas.some(t => t.holgura !== null);
         // Leyenda (con ruta crítica, explica el borde rojo aunque no haya campo Legend)
         // Con fx en las barras, los colores de la leyenda ya no corresponden: solo queda la ruta crítica.
-        const hayReglas = this.reglas.some(r => !!r);
+        // En alto contraste todas las barras van en el color del sistema: una leyenda por color no distingue nada.
+        const hayReglas = this.reglas.some(r => !!r) || this.hc().on;
         const conLeyenda = s.legend && ((this.leyenda.length > 0 && !hayReglas) || this.criticaVisible);
         this.renderLegend(conLeyenda, s);
         // La leyenda ocupa 2 líneas de su texto y deja aire hasta el Gantt (arriba o abajo, según la posición).
@@ -1359,7 +1360,7 @@ export class Visual implements IVisual {
         L.style.color = s.legColor || this.inkDim();
         L.style.height = Math.ceil(px.leg * 2) + "px";
         this.subSelectable(L, "legend", this.t("Obj_legend", "Legend"), powerbi.visuals.SubSelectionStylesType.Text);
-        for (const nombre of this.reglas.some(r => !!r) ? [] : this.leyenda) {
+        for (const nombre of (this.reglas.some(r => !!r) || this.hc().on) ? [] : this.leyenda) {
             const it = document.createElement("span");
             it.className = "tcg-leg-item";
             const sw = document.createElement("i");
