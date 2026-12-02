@@ -6,7 +6,7 @@ capturas de la ficha de AppSource): se corrige aquí, no en la imagen. Todo lo q
 
 Pendiente al publicar: `pending: false`, `appSource`, `youtube` (solo `https://www.youtube.com/watch?v=…`), `updated`,
 imágenes con su `?v=`. Precio decidido por Tino el 02-12-2026: 1,99 USD/mes · 19 USD/año (plan `gantt-chart-pro`);
-la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
+con prueba gratuita (Tino, 02-12-2026; se marca en Partner Center y no se promete aquí).
 
 ```js
   {
@@ -34,14 +34,14 @@ la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
     features: [
       { id: "F01", name: "Collapsible phases", desc: "Up to three group levels (project, phase…), each a summary row from the earliest start to the latest end.", free: true, pro: true },
       { id: "F02", name: "Exact dates", desc: "Calendar days with the end day included; no shift between Desktop and the service, or across daylight saving.", free: true, pro: true },
-      { id: "F03", name: "Honest summaries", desc: "Group % is the work done, weighted by duration or by the Work field — never an average or a count.", free: true, pro: true },
-      { id: "F04", name: "Fits on one slide", desc: "Fit to frame shrinks the rows and folds groups until the plan fits, and says how many it folded.", free: true, pro: true },
+      { id: "F03", name: "Honest summaries", desc: "Group % is the work done, weighted by duration or by the Work field — never a simple average or a count.", free: true, pro: true },
+      { id: "F04", name: "Fits on one slide", desc: "Fit to frame shrinks the rows and folds groups to fit the visual, and says how many it folded.", free: true, pro: true },
       { id: "F05", name: "Late and odd data, said", desc: "Late tasks marked with !; the footer counts tasks without dates, with one date, ending before they start.", free: true, pro: true },
-      { id: "F06", name: "Milestones and status date", desc: "Milestones as diamonds; a status date for reports frozen at month end, or today.", free: true, pro: true },
+      { id: "F06", name: "Milestones and status date", desc: "Milestones as diamonds, circles or flags; a status date for reports frozen at month end, or today.", free: true, pro: true },
       { id: "F07", name: "Drilldown and native interactions", desc: "Drilldown in Group, cross-filtering, highlight, tooltips, keyboard, high contrast, on-object formatting.", free: true, pro: true },
       { id: "F08", name: "Conditional formatting (fx)", desc: "fx on the bar colour; the number format of each measure, dynamic format strings included; 12 languages.", free: true, pro: true },
       { id: "F09", name: "Plan vs actual", desc: "The approved plan under each bar, the slip hatched and written as +N d, a Slip column and days behind in the footer.", free: false, pro: true },
-      { id: "F10", name: "Dependencies and critical path", desc: "Finish-to-start arrows, broken links marked, the critical path outlined and the slack of every task.", free: false, pro: true },
+      { id: "F10", name: "Dependencies and critical path", desc: "Finish-to-start arrows, broken links marked, the critical path of each project outlined and the slack of every task.", free: false, pro: true },
       { id: "F11", name: "Grid columns", desc: "Up to three measures as extra columns, summed in the summary rows only when the sum is meaningful.", free: false, pro: true },
       { id: "F12", name: "Collection styles", desc: "Boardroom, Ledger, Editorial, Signal, Aurora and Terrace.", free: false, pro: true }
     ],
@@ -51,9 +51,9 @@ la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
       { role: "Group", kind: "Grouping", required: false, desc: "Up to 3 fields: project, phase… Each value is a collapsible summary row." },
       { role: "Start / End", kind: "Measure", required: true, desc: "Date columns. End is inclusive; Duration (days) can replace End." },
       { role: "% Complete", kind: "Measure", required: false, desc: "0–1 or 0–100, detected per column." },
-      { role: "Milestone", kind: "Grouping or measure", required: false, desc: "Rows drawn as a diamond." },
+      { role: "Milestone", kind: "Grouping or measure", required: false, desc: "Rows drawn as a diamond, circle or flag." },
       { role: "Work", kind: "Measure", required: false, desc: "Hours or days per task: weights the % of each group." },
-      { role: "Legend / Resource", kind: "Grouping", required: false, desc: "Bar colour by category; text next to the bar." },
+      { role: "Legend / Resource", kind: "Grouping", required: false, desc: "Bar colour by category; owner in the tooltip or next to the bar." },
       { role: "Status date", kind: "Measure", required: false, desc: "Cut-off date for late tasks and the status line. Empty = today." },
       { role: "Predecessors (Pro)", kind: "Grouping", required: false, desc: "Task IDs this task waits for, separated by commas." },
       { role: "Baseline start / end (Pro)", kind: "Measure", required: false, desc: "The approved plan, drawn under the actual bar." },
@@ -67,7 +67,7 @@ la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
       "With Pro, add the planned dates to Baseline and the task IDs it waits for to Predecessors"
     ],
     freemium: {
-      free: "A complete, exact Gantt chart: up to three levels of collapsible summary rows, % complete weighted by duration or by Work, milestones, legend and resource, today line or status date, late tasks marked, data warnings in the footer, fit to frame for PowerPoint and PDF, time scale with ISO or US weeks and fiscal year, drilldown in Group, conditional formatting (fx), tooltips, highlight, keyboard, high contrast, setup guide and 12 languages. No row limit beyond what Power BI sends.",
+      free: "A complete, exact Gantt chart: up to three levels of collapsible summary rows, % complete weighted by duration or by Work, milestones, legend and resource, today line or status date, late tasks marked, data warnings in the footer, fit to frame for PowerPoint and PDF, time scale with ISO or US weeks and fiscal year, drilldown in Group, conditional formatting (fx), tooltips, highlight, keyboard, high contrast, setup guide and 12 languages. It does not cut your tasks: up to 30,000 rows per block, with 20 more blocks in the service.",
       pro: [
         "Plan vs actual with the slip in days",
         "Slip column and days behind in the footer",
@@ -87,6 +87,7 @@ la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
       { group: "Today and status", items: "Today line, late tasks marked, colours" },
       { group: "Legend, Status footer", items: "Position, font; footer and export guide" },
       { group: "Dependencies, Plan vs actual (Pro)", items: "Arrows, broken links, critical path; plan colour, slip in days, Slip column" },
+      { group: "Background", items: "Colour of the whole visual" },
       { group: "Accessibility", items: "High contrast, focus colour and width, minimum text size" }
     ]
   },

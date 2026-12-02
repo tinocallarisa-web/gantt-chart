@@ -9,4 +9,4 @@
 - Status footer with late tasks and the warnings about the data: no dates, one date, end before start, repeated names, % out of range.
 - Drilldown in Group (optional), cross-filtering, highlight, context menu, report page tooltips, keyboard navigation, high contrast and on-object formatting.
 - Conditional formatting (fx) on the bar color; number format of each measure, dynamic format strings included; text that shrinks with the visual; setup guide; 12 languages.
-- Pro: plan vs actual with the slip in days and an optional Slip column, finish-to-start dependencies with broken links marked, critical path with the slack of each task, up to three grid columns and six collection style templates.
+- Pro: plan vs actual with the slip in days and an optional Slip column, finish-to-start dependencies with broken links marked, critical path of each project with the slack of each task, up to three grid columns and six collection style templates.

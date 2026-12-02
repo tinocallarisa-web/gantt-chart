@@ -204,12 +204,19 @@ async def ficha(b, L):
         for kk, vv in (objects or {}).items():
             o[kk] = {**o.get(kk, {}), **vv}
         return dataview(L, corte=C, objects=o, **k)
+    # Grupos que el autor abrió (a) o cerró (k) a mano: así la captura enseña la fase de la que habla.
+    G = "Canning line Girona␟"
+    def abierto(a, k=()):
+        return {"state": {"collapsed": json.dumps({"b": "none", "a": [G + x for x in a], "k": [G + x for x in k]})}}
+    SIN = {"grid": {"showStart": False, "showEnd": False}}
+    medio = lambda objects=None, **k: dataview(L, corte=C, objects={**{o: {"fontSize": 10} for o in GRANDE}, **(objects or {}), "grid": {"fontSize": 10, **(objects or {}).get("grid", {})}}, **k)
+    sin_grande = lambda objects=None, **k: dataview(L, corte=C, objects=objects, **k)
     await shot(b, "10_ficha_central", dv(baseline=True, objects={"grid": {"showStart": False}}), 800, 300, dpr=3, limpio=True)
-    await shot(b, "10_ficha_free", dv(), 560, 340, dpr=3, limpio=True)
-    await shot(b, "10_ficha_pro", dv(deps=True, baseline=True), 560, 340, dpr=3, limpio=True)
-    await shot(b, "10_ficha_plan", dv(baseline=True, objects={"baseline": {"slipColumn": True}}), 660, 400, dpr=3, limpio=True)
-    await shot(b, "10_ficha_critical", dv(deps=True), 660, 400, dpr=3, limpio=True)
-    await shot(b, "10_ficha_fit", dv(baseline=True), 660, 300, dpr=3, limpio=True)
+    await shot(b, "10_ficha_free", medio(objects={**SIN, **abierto(["3 Procurement"], ["4 Civil works"])}), 560, 410, dpr=3, limpio=True)
+    await shot(b, "10_ficha_pro", medio(deps=True, baseline=True, objects={**SIN, **abierto(["3 Procurement"], ["4 Civil works"])}), 560, 410, dpr=3, limpio=True)
+    await shot(b, "10_ficha_plan", sin_grande(baseline=True, work=True, objects={**SIN, "baseline": {"slipColumn": True}}), 660, 400, dpr=3, limpio=True)
+    await shot(b, "10_ficha_critical", sin_grande(deps=True, objects={**SIN, **abierto(["3 Procurement", "5 Installation"], ["4 Civil works"])}), 660, 400, dpr=3, limpio=True)
+    await shot(b, "10_ficha_fit", sin_grande(), 660, 400, dpr=3, limpio=True)
     for t, (w, h) in {"l": (560, 330), "m": (360, 215), "s": (260, 180)}.items():
         await shot(b, "10_ficha_size_" + t, dv(baseline=True), w, h, dpr=3, limpio=True)
     for st in ("boardroom", "ledger", "aurora"):

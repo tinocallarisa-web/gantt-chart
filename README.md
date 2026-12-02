@@ -28,7 +28,7 @@ Support: support@tcviz.com
 | % Complete | 1 measure | 0–1 or 0–100, detected per column |
 | Work | 1 measure | Hours or days of effort; weights the % of each group |
 | Milestone | 1 field | Any value except empty, 0, No or False |
-| Legend, Resource | 1 field each | Bar colour by category; text next to the bar |
+| Legend, Resource | 1 field each | Bar colour by category; owner in the tooltip or next to the bar |
 | Status date | 1 date | Cut-off date for late tasks; empty = today |
 | Predecessors (Pro) | 1 field | Task IDs separated by commas, finish-to-start |
 | Baseline start, end (Pro) | 1 date each | The approved plan, under the actual bar |

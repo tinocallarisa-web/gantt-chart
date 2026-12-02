@@ -44,7 +44,7 @@ No search-volume data behind this choice.
 ```
 The project meeting does not ask for a chart of dates. It asks whether you are late, by how much, and which task decides the end. And then someone wants the plan on a slide, where half of it has disappeared below the scroll bar.
 
-Gantt Chart by TCViz draws the whole plan so that it can be read and presented: phases that collapse, dates that are exact, summary rows that add up, and a layout that folds until everything fits in the visual.
+Gantt Chart by TCViz draws the whole plan so that it can be read and presented: phases that collapse, dates that are exact, summary rows that add up, and a layout that folds its groups to fit the space you give it.
 
 READ THE PLAN
 
@@ -52,7 +52,7 @@ READ THE PLAN
 • Calendar days with the end day included; dates do not move with the time zone or daylight saving
 • Percent complete of each group weighted by duration, or by the hours you put in Work
 • Milestones, a today line or your own status date, and late tasks marked
-• Fit to frame: rows shrink and then groups fold until the plan fits, and the footer says how many were folded
+• Fit to frame: rows shrink and then groups fold to fit the visual, and the footer says how many were folded
 • Tasks without dates, with one date or ending before they start are counted in the footer, not hidden
 
 PRO
@@ -60,7 +60,7 @@ PRO
 • Plan vs actual: the approved plan under each bar, the slip hatched and written in days
 • Days behind plan in the footer, and hours behind when you use Work; optional Slip column
 • Dependencies: finish-to-start arrows, with links that are not respected marked
-• Critical path: the chain that sets the end date outlined, and the slack of the other tasks in the tooltip
+• Critical path: the chain that sets the end date of each project outlined, and the slack of the other tasks in the tooltip
 • Up to three measures as extra grid columns; six collection style templates
 
 FREE AND PRO

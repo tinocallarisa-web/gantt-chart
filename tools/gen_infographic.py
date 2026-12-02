@@ -6,7 +6,7 @@ Las imágenes son del simulador (tools/simulador/capturas/), que carga el visual
 ninguna lleva la marca de agua "Pro preview" (la build de prueba fuerza Pro).
 
     node build-test.js && python tools/simulador/harness.py --ficha && python tools/gen_infographic.py
-Salida: assets/infographic.png, infographic-pro.png, Screenshot_1..4.png; copia 2x para la web en
+Salida: assets/infographic.png, infographic-pro.png, Screenshot_1..5.png; copia 2x para la web en
 datos/demo_rtm/export/infografias/gantt-chart-infographic.png.
 """
 import html, json, os, re, shutil, subprocess, sys, tempfile
@@ -75,7 +75,7 @@ DOS = """.dos{position:absolute;left:24px;right:24px;top:115px;bottom:40px;displ
 .dos .f li:before{content:'✓';color:#3E9C5B;position:absolute;left:0;font-weight:700}
 .dos .p li:before{content:'+';color:#2B6CB0;position:absolute;left:0;font-weight:700}
 .sub{font-size:12.5px;color:#666;margin:-4px 0 8px}"""
-free_items = ["Collapsible phases with honest summaries", "Exact dates, end day included", "Fits on one slide for PowerPoint",
+free_items = ["Collapsible phases with honest summaries", "Exact dates, end day included", "Folds to fit a PowerPoint slide",
               "Late tasks and odd data said", "Milestones and status date", "Drilldown, fx, 12 languages"]
 li = lambda xs: "".join(f"<li>{e(x)}</li>" for x in xs)
 h2 = pagina("gantt-chart-infographic-pro", cabecera("Free shows the plan. Pro shows how late, and why.", f'{P["name"]} — the same plan, without and with a licence.') + f"""
@@ -116,18 +116,18 @@ una(1, "How late are we, task by task?", "Plan vs actual (Pro): the approved pla
     ["The thin bar under each task is the approved plan; the hatched part is how far the end has moved.",
      "+N d sits next to everything not yet finished; finished tasks keep only the hatch.",
      "The footer gives the verdict: days behind plan and, with a Work field, hours behind."])
-una(2, "Which task decides the end date?", "Dependencies and critical path (Pro): finish-to-start arrows, broken links marked, the critical chain outlined.",
+una(2, "Which task decides the end date?", "Dependencies and critical path (Pro): finish-to-start arrows, and the tasks that set the end date outlined in red.",
     "10_ficha_critical", "Where effort moves the date",
     ["Tasks on the critical path are outlined; a day late there is a day late at the end.",
      "Every other task shows its slack in the tooltip: how many days it can slip before the end moves.",
-     "Links whose successor starts too early are drawn dashed in red."])
-una(3, "The whole plan on one slide", "Fit to frame (free): rows shrink, then groups fold, until the plan fits the visual — and the footer says how many folded.",
+     "With several projects in Group, each one has its own critical path."])
+una(3, "The whole plan on one slide", "Fit to frame (free): rows shrink and then groups fold to fit the visual — and the footer says how many folded.",
     "10_ficha_fit", "Ready for PowerPoint and PDF",
     ["Power BI exports what the visual shows; a plan with a scroll bar loses its last rows.",
      "Fit to frame folds finished groups first, then the ones furthest from the status date.",
      "Open a group by hand and Fit pauses; change a filter and it takes over again."])
 # Las tres a la misma escala para que el texto del visual se lea en la ficha (rechazo 100.3.2.2 del Treemap, 25-11).
-h4 = pagina("gantt-chart-shot-4", cabecera("Readable at any size", "The same visual in a large, medium and small slot, shown at the same scale: the layout drops detail, never the reading.") + f"""
+h4 = pagina("gantt-chart-shot-4", cabecera("It adapts to the space you give it", "The same visual in a large, medium and small slot, at the same scale. In a small one the grid goes and names sit next to the bars.") + f"""
 <div class="tres"><div class="card l"><b>Large · 560 × 330</b><img src="{cap('10_ficha_size_l')}" style="flex:none;width:756px;object-fit:fill"></div>
 <div class="card"><b>Medium · 360 × 215</b><img src="{cap('10_ficha_size_m')}" style="flex:none;width:486px;object-fit:fill"></div>
 <div class="card"><b>Small · 260 × 180</b><img src="{cap('10_ficha_size_s')}" style="flex:none;width:351px;object-fit:fill"></div></div>""" + PIE, UNA)

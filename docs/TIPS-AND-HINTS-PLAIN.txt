@@ -30,7 +30,7 @@ FIELD WELLS
   Milestone                  1 field           Any value except empty, 0, No or False draws the row as a milestone.
   Legend, Resource           1 field each      Bar colour by category; text you can show next to the bar.
   Status date                1 date            The "as of" date of the report. Empty = today.
-  Predecessors (Pro)         1 text field      The Task IDs this task waits for, separated by commas.
+  Predecessors (Pro)         1 text field      The Task IDs this task waits for, separated by commas. Finish-to-start.
   Baseline start, end (Pro)  1 date each       The approved plan.
   Grid columns (Pro)         up to 3 measures  Extra columns in the grid.
   Tooltips                   up to 10          Extra values in the tooltip; report page tooltips work too.
@@ -45,18 +45,18 @@ READING IT
 - A summary bar runs from the earliest start to the latest end of its tasks. It has no filled part on purpose: the % of
   a group is work, not time, and drawn on a time axis it would look like being ahead.
 - "!" marks a late task: it ended before the status date and is not at 100%. A task without % Complete is never marked.
-- A dashed outline is a task with only one date. Give it the missing Start or End.
+- A dashed outline without fill is a task with only one date. Dashed with fill: its end is before its start.
 - The footer is the summary: status date, tasks, milestones, late tasks and anything odd in the data.
 
 FORMAT PANE
 -----------
 
 - Style template -- Report theme (free) or Boardroom, Ledger, Editorial, Signal, Aurora, Terrace (Pro). Your own settings
-  win. The setup guide can be turned back on here.
+  win, the background included. The setup guide can be turned back on here.
 - Layout -- fit to frame, start expanded or collapsed, row height, order by start date, name or model order, and
   Drilldown in Group.
 - Time scale -- automatic unit or a fixed one, ISO or US weeks, first month of the fiscal year, weekend shading.
-- Grid -- which columns to show and how wide the grid is. When it is narrow, date columns go first.
+- Grid -- which columns to show and how wide the grid is. When it is narrow, Duration goes first, then the dates.
 - Bars -- colour with conditional formatting (fx), height, and what the label shows: name, %, resource or dates.
 - Summary rows, Milestones, Today and status, Legend, Status footer, Dependencies, Plan vs actual, Accessibility,
   Background.
@@ -67,17 +67,20 @@ PRO
 
 - Plan vs actual: the thin bar under each task is the plan, the hatched part is the slip. "+17 d" is written next to
   what is not finished. The slip of a group compares its end with its planned end; it is not the sum of its tasks.
-- The footer gives the verdict: days behind plan and, with Work, hours behind.
+- The footer gives the verdict: days behind plan and, with Work, the work behind, followed by the name of that field.
 - Predecessors: finish-to-start arrows. A dashed red one means the next task starts before the previous one ends.
 - Critical path: the outlined tasks set the end date. The tooltip of the others gives their slack, the days they can
-  slip before the end moves.
-- Grid columns: added up in summary rows only when it makes sense (Sum, Count). Your own measures show "--" there.
+  slip before the end moves. With several projects in the first Group field, each one has its own critical path.
+- Grid columns: added up in summary rows only when they are a Sum or a Count of a column. Averages, distinct counts and your
+  own measures show "--" there.
 
 INTERACTION
 -----------
 
-- Click a task to filter the page; Ctrl+click adds. Clicking a group selects all its tasks.
-- The arrow of a group opens and closes it. While you edit, what you fold is saved with the report.
+- Click a task to filter the page; Ctrl+click adds. Clicking a group selects all its tasks (up to
+  1,000; above that they are marked only in the visual, and the footer says so).
+- The arrow of a group opens and closes it. While you edit, what you open and fold is saved with the
+  report. Bookmarks restore the selection, not the folding.
 - Drilldown in Group turns on the Power BI drill buttons. "Go to next level" replaces the project with its phases;
   "Expand all down one level" keeps the project and adds them.
 - Keyboard: up and down between rows, right and left to open and close, Enter selects, Esc clears, Shift+F10 opens the
@@ -86,9 +89,11 @@ INTERACTION
 GOOD TO KNOW
 ------------
 
-- For PowerPoint or PDF, leave Fit to frame on: Power BI exports only what is in view. If rows stay out, a red line shows
+- For PowerPoint or PDF, leave Fit to frame on: Power BI exports only what is in view, and it needs a field in
+  Group to have something to fold. Files exported from the Power BI service showed the free chart in our tests; from
+  Desktop they kept Pro. If rows stay out, a red line shows
   where the export ends while you edit.
-- Opening a group by hand pauses Fit to frame. A change of filter, or turning it off and on, starts it again.
+- Opening a group by hand pauses Fit to frame. A filter that changes the tasks, or turning it off and on, starts it again.
 - For a month-end report, put the closing date in Status date: the late tasks will not change every day it is opened.
 - "Start and End must be dates": the column is text or a number. Change its type to Date in Power Query.
 - A colour rule (fx) on the bars wins over Legend, and the legend hides its colours because they no longer apply.

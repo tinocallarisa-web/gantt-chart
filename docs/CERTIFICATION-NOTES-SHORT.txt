@@ -11,13 +11,14 @@ notice. Reading view shows the free result. Without licence information (Desktop
 signed in) Pro stays off, no watermark.
 
 WHAT TO CHECK
-1. Empty visual: start screen.
+1. Empty visual: start screen. With fields, a setup guide opens while editing (X closes it).
 2. Sample report: Task, Task ID, Group = Project, Phase; Start, End, % Complete, Milestone.
 Click a chevron to collapse a group. Fit to frame folds groups until the plan fits; the
 footer says how many. Opening a group by hand pauses it until the data changes.
 3. Pro: Baseline start/end (plan under each bar, slip in days); Predecessors (arrows,
 critical path, slack in the tooltip); Grid columns.
 4. Click a task: other visuals filter by it; a group passes all its tasks. Ctrl+click adds.
+Above 1,000 tasks nothing is passed and the footer says so (never a partial filter).
 5. Layout > Drilldown in Group turns on the Power BI drill buttons (host.setCanDrill).
 It is off by default so that all levels arrive.
 6. Keyboard: arrows move and collapse, Enter selects. High contrast.
@@ -34,7 +35,7 @@ Categorical mapping, window of 30,000. Service: fetchMoreData, up to 20 segments
 Desktop: first window. The footer says when rows were left out.
 
 PRIVACY
-privileges []. No network, no telemetry, no browser storage, no innerHTML. 12 languages.
+privileges []. No network, no telemetry, no browser storage. src uses no innerHTML. 12 languages.
 
 Rendering events: one started/finished pair per update(); collapsing, scrolling and the
 licence repaint redraw without calling update().

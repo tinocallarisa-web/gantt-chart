@@ -124,7 +124,7 @@ FORMAT = [
         "<strong>Vertical gridlines</strong>; <strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>, <strong>Bold</strong>.",
     ]),
     ("Grid", [
-        "<strong>Show</strong> the grid on the left; <strong>Width % (0 = automatic)</strong>. Automatic uses up to 40% of the visual.",
+        "<strong>Show</strong> the grid on the left; <strong>Width % (0 = automatic)</strong>. Automatic uses up to 40% of the visual; the most you can set is 80%.",
         "<strong>Start column</strong>, <strong>End column</strong>, <strong>% Complete column</strong>, <strong>Duration column</strong> (off by default).",
         "<strong>Font</strong>, <strong>Text size</strong>, <strong>Text color</strong>, <strong>Bold header</strong>.",
         "When the grid is too narrow, columns are removed in this order: Duration, End, Start, grid columns, Slip, %. The task name always stays. Below 320 px wide the grid is hidden.",
@@ -132,12 +132,12 @@ FORMAT = [
     ("Bars", [
         "<strong>Color</strong>, with conditional formatting (fx) per task.",
         "<strong>Height % of the row</strong> (20–100).",
-        "<strong>Label</strong>: Automatic (right of the bar, else inside, else left), Right of the bar, Inside or Off. A label is written whole or not at all.",
-        "<strong>Label shows</strong>: Task name, % Complete, Resource or Dates. If the field it needs is empty, the task name is shown.",
+        "<strong>Label</strong>: Automatic (right of the bar, else inside, else left), Right of the bar, Inside or Off. A label is written whole or not at all, and with dependency arrows it is never placed on the left, where they arrive.",
+        "<strong>Label shows</strong>: Task name, % Complete, Resource or Dates. If that field is not in its well, the task name is shown; a task with an empty value has no label. Milestones always show their name.",
         "<strong>Font</strong>, <strong>Text size</strong>, <strong>Text color (empty = automatic)</strong>, <strong>Bold</strong>.",
     ]),
     ("Summary rows", [
-        "<strong>Summary bar color</strong>, <strong>Bold names</strong>, <strong>Count when collapsed</strong> (the number of tasks after the name of a folded group).",
+        "<strong>Summary bar color</strong>, <strong>Bold names</strong>, <strong>Count when collapsed</strong> (the number of tasks after the name of a folded group; milestones are not counted).",
     ]),
     ("Milestones", [
         "<strong>Shape</strong>: Diamond, Circle or Flag; <strong>Color</strong>; <strong>Label</strong>.",
@@ -162,7 +162,7 @@ FORMAT = [
         "<strong>High contrast</strong>: Automatic (Windows setting) or On; <strong>Focus color</strong>; <strong>Focus width</strong>; <strong>Minimum text size</strong>.",
     ]),
     ("Background", [
-        "<strong>Color</strong> of the whole visual.",
+        "<strong>Color</strong> of the whole visual. It also replaces the background of a style template.",
     ]),
 ]
 
@@ -170,7 +170,7 @@ FAQ = [
     ("Why is a task drawn with a dashed outline and no fill?",
      "<p>It has only one date: Start without End, or End without Start (and no Duration). The visual draws one day with a dashed outline so it "
      "does not look like a real one-day task, writes ⚠ after the name, and counts it in the footer (\"2 with only one date\"). Add the missing "
-     "date, or a Duration.</p>"),
+     "date; if End is the missing one, a Duration also works. A dashed bar with fill is different: its end is before its start.</p>"),
     ("Why does a group bar have no progress fill?",
      "<p>The % of a group is work done — the % Complete of its tasks weighted by their duration, or by <strong>Work</strong> if you add it — "
      "not time elapsed. When tasks run in parallel, a fill drawn along the group bar would suggest a date the project has not reached. The "
@@ -178,11 +178,14 @@ FAQ = [
     ("Why are some groups folded when I did not fold them?",
      "<p><strong>Fit to frame</strong> is on: when the rows do not fit the visual even at the smallest readable row height, it folds groups, "
      "the deepest level first, finished groups first and then the ones furthest from the status date. The footer says how many: "
-     "\"3 groups folded to fit\". Expand any group by hand and Fit to frame pauses (the footer says so and a scroll bar appears); it resumes "
-     "when the data changes or when you turn it off and on in <strong>Format → Layout</strong>.</p>"),
+     "\"3 groups folded to fit\". Expand any group by hand and Fit to frame pauses: if the rows no longer fit, a scroll bar appears and the footer says so. It resumes "
+     "when the tasks or their dates change (a filter, for example) or when you turn it off and on in <strong>Format → Layout</strong>.</p>"),
+    ("Fit to frame is on and there is still a scroll bar. Why?",
+     "<p>It folds groups, so without a field in <strong>Group</strong> there is nothing to fold, and with more top-level groups than rows fit "
+     "there is nothing left to fold. Add a Group, make the visual taller or filter the plan. While editing, the export guide shows where an export would end.</p>"),
     ("How do I export the plan to PowerPoint or PDF?",
      "<p>Power BI exports a picture of the visual at its size, so rows you would have to scroll to are not exported. Keep "
-     "<strong>Fit to frame</strong> on: the whole plan fits the visual, and the footer says if groups were folded. While editing, if the plan still "
+     "<strong>Fit to frame</strong> on: groups fold until the plan fits the visual, and the footer says how many. While editing, if the plan still "
      "needs a scroll bar, a guide line marks the last row that will be exported. Fit to frame, the footer and the time scale are free. In our "
      "tests, exports made from the Power BI service showed the free chart even with a licence; exports from Power BI Desktop kept Pro features.</p>"),
     ("What is the \"Pro preview\" watermark?",
@@ -196,8 +199,9 @@ FAQ = [
      "<strong>Format → Plan vs actual → Slip column in the grid</strong> adds the same number to the grid for every row.</p>"),
     ("How is the critical path computed?",
      "<p>From Predecessors (Pro), on the actual dates, finish-to-start only. For each task the visual finds the latest finish that does not delay "
-     "any successor (the day before the successor's latest start), and for tasks with no successor, the project finish. Slack = latest finish − "
-     "actual finish. Tasks with no slack are outlined in the critical path color and the arrows between them use it too. The tooltip shows "
+     "any successor (the day before the successor's latest start, or the same day for a milestone), and for tasks with no successor, the project finish. Slack = latest finish − "
+     "actual finish. With two or more fields in Group, each value of the first one is a project with its own finish and its own critical path, "
+     "unless links join them; otherwise everything in the visual is one project. Tasks with no slack (or less than none, when a link is broken) are outlined in the critical path color and the arrows between them use it too. The tooltip shows "
      "\"Slack: 4 days before it delays the finish\" or \"None: on the critical path\". A loop in the predecessors is cut so the calculation ends.</p>"),
     ("What is a broken link?",
      "<p>A successor that starts before its predecessor has finished (finish-to-start: it can start the day after the predecessor ends, or the "
@@ -205,7 +209,7 @@ FAQ = [
      "— filtered out, or an ID that does not exist — are counted in the footer: \"2 predecessors not in view\".</p>"),
     ("How do I set a status date?",
      "<p>Add a date to <strong>Status date</strong> — a measure or a column with one value, such as the date of the last progress update. It "
-     "replaces today for the status line, the late tasks and the work behind plan; the footer starts with \"Status\" and the date instead of "
+     "has to be of type Date; otherwise the footer says so and today is used. It replaces today for the status line, the late tasks and the work behind plan; the footer starts with \"Status\" and the date instead of "
      "\"Today\".</p>"),
     ("Which tasks are marked late?",
      "<p>Tasks whose end is before the status date (or today) and whose % Complete is below 100%. They get a \"!\" after the bar, in the late "
@@ -214,7 +218,7 @@ FAQ = [
     ("What happens with Duration?",
      "<p>When a row has a Start and no End, Duration gives the end: End = Start + Duration − 1, in calendar days, so a duration of 1 is a one-day "
      "task. Durations are rounded to whole days. When End has a value, End is used. The Duration column in the grid and the tooltip show the "
-     "days with the end included.</p>"),
+     "days with the end included. Weekends count.</p>"),
     ("How do I build a hierarchy (project, phase, task)?",
      "<p>Drag up to three fields into <strong>Group</strong>, outer first — for example Project, then Phase — and the task name into "
      "<strong>Task</strong>. Each group is a summary row from its earliest start to its latest end; click the chevron to fold or unfold it, and "
@@ -230,22 +234,22 @@ FAQ = [
      "out; milestones weigh 0.</p>"),
     ("What does \"N behind\" in the footer mean?",
      "<p>With Baseline (Pro) and Work, the footer adds the work behind plan: what the plan expected done by the status date minus what is done, "
-     "in the unit of Work (for example \"184 h behind\"). The plan is taken as linear within each task.</p>"),
+     "followed by the name of the Work field (for example \"184 Hours behind\"). The plan is taken as linear within each task.</p>"),
     ("Why does the visual say Start and End must be Date columns?",
      "<p>A column that is not of type Date reaches the visual summed, which would draw wrong dates. Change the column type to Date in Power Query "
      "or the model. Dates are read as calendar days, with no time zone or daylight-saving shift; times of day are ignored and the footer says so.</p>"),
     ("Two tasks have the same name. What happens?",
      "<p>Without Task ID, Power BI merges two tasks with the same name in the same group into one row before the visual receives them, and nothing "
      "can detect that. Add <strong>Task ID</strong>. When the visual does see the same name twice in a group, it marks both rows and says "
-     "\"repeated names: add Task ID\" in the footer.</p>"),
+     "\"repeated names: add Task ID\" in the footer. With Task ID in place, that message means an ID is repeated.</p>"),
     ("Can I use conditional formatting (fx)?",
      "<p>Yes: <strong>Format → Bars → Color → fx</strong>, by rules or by a field, per task. It takes precedence over the Legend colors; "
-     "when fx is in use, the legend shows no category colors.</p>"),
+     "when fx is in use, the legend shows no category colors. The order is fx, then Legend, then the fixed color. Milestones keep the color of their own card.</p>"),
     ("How are numbers and dates formatted?",
      "<p>Measures in the tooltip and in Grid columns use the format of the measure from the model, <strong>dynamic format strings</strong> "
      "included. Dates use the report's language.</p>"),
     ("How many rows can it use?",
-     "<p>Power BI sends up to 30,000 rows at a time. In the Power BI service the visual asks for further blocks; in Power BI Desktop it uses the "
+     "<p>Power BI sends up to 30,000 rows at a time. In the Power BI service the visual asks for up to 20 further blocks; in Power BI Desktop it uses the "
      "first block. When rows are missing, the footer says \"Showing the first N rows Power BI sent\".</p>"),
     ("Is my data sent anywhere?",
      "<p>No. The visual makes no network requests and stores nothing outside your report.</p>"),
@@ -256,7 +260,7 @@ FAQ = [
 
 TIPS = [
     "Add <strong>Task ID</strong> from the start. It keeps tasks with the same name apart and lets Predecessors find each task.",
-    "Use real Date columns for Start, End, Status date and Baseline. Text or numbers do not draw.",
+    "Use real Date columns for Start, End, Status date and Baseline. Text or numbers are not used, and the visual says so.",
     "Add <strong>Status date</strong> when the plan is reviewed on a fixed day: late tasks and the footer then match the report, not the day someone opens it.",
     "Add <strong>Work</strong> when tasks differ in effort more than in length: the group % then reflects effort, not calendar days.",
     "Before exporting, size the visual as it will be on the slide and read the footer: it says how many groups were folded to fit.",
@@ -268,11 +272,14 @@ TIPS = [
 
 TROUBLE = [
     ("The visual shows the start screen", "Add a field to Task and dates to Start and End (or Start and Duration)."),
-    ("\"Add Task to draw the plan\"", "Group alone is not enough: add the task name to Task."),
+    ("\"Add Task to draw the plan\"", "There are dates but no Task: add the task name."),
+    ("\"No tasks for the current filters\"", "The fields are there and a filter leaves no rows."),
+    ("Only the project shows, without its phases", "Drilldown in Group is on. Turn it off in Format → Layout to get every level at once."),
+    ("\"N tasks selected: too many to filter the page\"", "Power BI selections are limited to 1,000 tasks here, so that the page is never filtered by half a group. The tasks are marked in the visual only; select a smaller group or use a slicer."),
     ("\"Start and End must be Date columns\"", "Change the column type to Date in Power Query or the model."),
-    ("Bars look dashed and empty", "Those tasks have only one date. Add the missing Start or End, or a Duration."),
+    ("Bars look dashed and empty", "Those tasks have only one date. Add the missing Start or End; with a Start, a Duration also works."),
     ("No task is marked late", "Late needs % Complete below 100% and an end before the status date; check Format → Today and status → Mark late tasks."),
-    ("No arrows", "Predecessors is Pro and must hold Task IDs (or names, when unique and there is no Task ID). Arrows to folded rows are not drawn."),
+    ("No arrows", "Predecessors is Pro and must hold Task IDs (or task names, when they are unique and there is no Task ID), separated by commas. Arrows to folded rows are not drawn."),
     ("\"Baseline must be a Date column\"", "Change the Baseline start/end column type to Date."),
     ("Clicks do not filter", "The report author has turned interactions off, or the visual is in format mode."),
 ]
@@ -352,7 +359,7 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <li>When a task ends after its planned end, the part of the plan line from the planned end to the actual end is hatched in the late color.</li>
 <li>Unfinished tasks and groups show the slip in days next to the bar: \"+5 d\" behind plan, \"−3 d\" ahead. <strong>Slip column in the grid</strong> adds it for every row.</li>
 <li>The tooltip adds Planned start, Planned end and Slip (\"5 days behind plan\"); for a group with Work, the work behind plan.</li>
-<li>The footer adds the verdict for the whole plan: \"N days behind plan\" and, with Work, \"N h behind\" (in the unit of Work).</li>
+<li>The footer adds the verdict for the whole plan: \"N days behind plan\" and, with Work, the work behind followed by the name of that field.</li>
 <li>The time scale widens to include the planned dates only when the plan is drawn.</li>
 </ul>
 </div>
@@ -360,10 +367,10 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <h2 id="deps">Dependencies &amp; critical path (Pro)</h2>
 <div class="card">
 <ul>
-<li>Put in <strong>Predecessors</strong> the Task IDs each task waits for, separated by commas (semicolons or spaces also work). Without Task ID, names are used when they are unique.</li>
+<li>Put in <strong>Predecessors</strong> the Task IDs each task waits for, separated by commas or semicolons (spaces also work when no ID contains one). Without Task ID, task names are used when they are unique.</li>
 <li>Links are finish-to-start: an arrow from the end of the predecessor to the start of the successor.</li>
 <li>A broken link — a successor that starts before its predecessor ends — is drawn dashed in the broken link color.</li>
-<li>The critical path (on by default) outlines the tasks with no slack and colors the arrows between them; the legend explains the outline and the tooltip shows each task's slack in days.</li>
+<li>The critical path (on by default) outlines the tasks that set the finish of each project and colors the arrows between them; a broken link keeps its own dashed style; the legend explains the outline and the tooltip shows each task's slack in days.</li>
 <li>Predecessors that are not in view (filtered out or unknown) are counted in the footer. Arrows to rows inside a folded group are not drawn.</li>
 </ul>
 </div>
@@ -373,10 +380,10 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <ul>
 <li>Power BI exports to PowerPoint and PDF a picture of the visual at its size: rows below the scroll are left out.</li>
 <li><strong>Fit to frame</strong> (Layout, on by default) first lowers the row height to the smallest readable size, then folds groups — deepest level first, finished groups first, then those furthest from the status date — until the plan fits. The footer says \"N groups folded to fit\".</li>
-<li>If you expand a group by hand, your choice wins: Fit to frame pauses, a scroll bar appears and the footer says \"Fit to frame paused\". It resumes when the data changes, or when you turn Fit to frame off and on.</li>
+<li>If you expand a group by hand, your choice wins: Fit to frame pauses and, if the rows no longer fit, a scroll bar appears and the footer says \"Fit to frame paused\". It resumes when the tasks or their dates change, or when you turn Fit to frame off and on.</li>
 <li>While editing, if the plan still needs a scroll bar, an <strong>export guide</strong> line marks where the export will end (Status footer → Export guide while editing).</li>
 <li>The <strong>status footer</strong> reads like \"Status 01 Dec 2026 · 84 tasks · 6 milestones · 6 late · 2 without dates\", and lists every data warning: no dates, one date only, end before start, repeated names (add Task ID), % out of range, mixed % scales, rows without Work, missing rows.</li>
-<li>The folding the author saves while editing is kept in the report. Folding done by a reader lasts only for that session.</li>
+<li>The groups the author opens or closes while editing are kept in the report (not with Drilldown in Group). When the report opens, Fit to frame folds those opened by hand last. Folding done by a reader lasts only for that session.</li>
 </ul>
 </div>
 
@@ -392,10 +399,10 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <h2 id="interaction">Selection and interaction</h2>
 <div class="card">
 <ul>
-<li>Click a task to filter the rest of the page by it; click a summary row to select all its tasks. Ctrl/Cmd + click adds; click again to clear.</li>
+<li>Click a task to filter the rest of the page by it; click a summary row to select all its tasks. Ctrl/Cmd + click adds; click again to clear. Above 1,000 tasks the selection is marked only in the visual and the footer says so, so the page is never filtered by part of a group.</li>
 <li>Click the chevron of a group to fold or unfold it without selecting.</li>
 <li>Highlight: when another visual filters this one, the other tasks are dimmed and groups with highlighted tasks are outlined; no row is hidden.</li>
-<li>Bookmarks restore the selection. Right-click opens the Power BI context menu. Report page tooltips are supported.</li>
+<li>Bookmarks restore the selection, not which groups are folded. Right-click opens the Power BI context menu. Report page tooltips are supported.</li>
 <li>When the report author turns interactions off, clicks do not filter.</li>
 </ul>
 </div>
@@ -403,8 +410,8 @@ Reading view shows the free chart. Pro is sold per user on Microsoft AppSource.<
 <h2 id="accessibility">Accessibility</h2>
 <div class="card">
 <ul>
-<li>Keyboard: Tab into the rows; ↑/↓ move, Home/End and Page Up/Down jump, → unfolds a group, ← folds it or goes to its parent, Enter or Space selects, Ctrl+Enter adds to the selection, Esc clears, Shift+F10 or the context-menu key opens the menu. The focused row shows its tooltip.</li>
-<li>Rows are exposed to screen readers as a tree, with level, folded/unfolded and selected state.</li>
+<li>Keyboard: Tab into the rows; ↑/↓ move, Home/End and Page Up/Down jump, → unfolds a group or goes to the next row, ← folds it or goes to its parent, Enter or Space selects, Ctrl+Enter adds to the selection, Esc clears, Shift+F10 or the context-menu key opens the menu. The focused row shows its tooltip.</li>
+<li>Rows are exposed to screen readers as a tree, with name, dates and % and their level, folded/unfolded and selected state.</li>
 <li>High contrast: Automatic follows the Windows contrast theme, or force it On in the Accessibility card. Bars use the system colors, the baseline is a dashed outline and late tasks keep their \"!\".</li>
 <li>Late tasks, broken links and warnings are marked with a sign or a line style as well as a color.</li>
 <li>Text scales with the size of the visual, never below the Minimum text size; focus color and width are set in the Accessibility card.</li>
