@@ -16,7 +16,7 @@ la prueba gratuita del plan se decide en Partner Center (no se promete aquí).
     screenshot: "/logos/screenshots/gantt-chart.png?v=1",
     infographic: "/logos/screenshots/gantt-chart-infographic.png?v=1",
     appSource: "",
-    youtube: "",
+    youtube: "https://www.youtube.com/watch?v=LyAm8kOcv2E",
     guide: "/guides/gantt-chart.html",
     name: "Gantt Chart by TCViz",
     icon: "/logos/icons/gantt-chart.png",

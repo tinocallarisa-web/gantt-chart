@@ -240,6 +240,7 @@
   "Landing_Step2": "Date columns; End is inclusive",
   "Landing_Step3": "optional: project, phase… as collapsible summary rows",
   "Landing_Guide": "Guide",
+  "Landing_Video": "Video",
   "Landing_Pro": "Dependencies with broken-link check, plan vs actual, extra grid columns and style templates.",
   "UI_ProPreview": "Pro preview",
   "UI_PlanDate": "Planned date",

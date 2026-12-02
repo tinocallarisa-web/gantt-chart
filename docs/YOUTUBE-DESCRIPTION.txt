@@ -80,7 +80,6 @@ Gantt Chart by TCViz: https://marketplace.microsoft.com/en-us/product/tino_calla
 ==========================================
 NOTE
 ==========================================
-Video: C:\tcviz\marketing\videos\gantt-chart.mp4 (+ .srt). When it is uploaded, use only its canonical address,
-https://www.youtube.com/watch?v=<id>, in Partner Center, APPSOURCE-LISTING.md, CERTIFICATION-NOTES-SHORT.txt,
-WEBSITE-PRODUCT-PAGE.md and tools/gen_docs.py (VIDEO). The AppSource link works once the offer is published: check it then.
-If the video is recorded again, the chapters must be taken from the new .srt.
+Uploaded: https://www.youtube.com/watch?v=LyAm8kOcv2E (file marketing/videos/gantt-chart.mp4).
+The AppSource link works once the offer is published: check it then. If the video is recorded again, take the chapters
+from the new .srt.

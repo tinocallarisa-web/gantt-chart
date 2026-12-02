@@ -47,6 +47,7 @@ function isOurPaidPlan(spIdentifier: unknown): boolean {
 }
 
 const URL_GUIDE = "https://tinocallarisa-web.github.io/gantt-chart/support.html";
+const URL_VIDEO = "https://www.youtube.com/watch?v=LyAm8kOcv2E";
 const URL_PRODUCT = "https://tcviz.com/product/gantt-chart/?ref=visual-gantt";
 
 /** Tope de identidades al seleccionar un grupo entero (Power BI se vuelve lento con selecciones enormes). */
@@ -603,12 +604,7 @@ export class Visual implements IVisual {
         const s = this.effective();
         this.root.style.background = hc.on ? hc.bg : (look ? (look.grad ?? look.bg) : (s.background || "transparent"));
         this.root.style.fontFamily = fontStack(look?.font ?? "");
-        // Solo en builds de prueba: qué columnas llegan y a qué pozo (para diagnosticar en Desktop sin adivinar).
-        const cols = this.lastDv?.metadata?.columns ?? [];
-        const deRol = (r: string) => cols.filter(c => c.roles?.[r]).map(c => c.displayName).join(", ") || "—";
-        const dd = (this.lastDv?.metadata as any)?.dataRoles?.isDrillDisabled;
-        this.stampEl.textContent = TEST_STAMP ? `${TEST_STAMP} · GROUP: ${deRol("group")} · categories: ${this.lastDv?.categorical?.categories?.length ?? 0} · columns: ${cols.length}` +
-            ` · drill: pbi=${dd === undefined ? "—" : dd ? "off" : "on"} toggle=${this.s.drill ? "on" : "off"} visual=${this.drillActivo ? "on" : "off"} setCanDrill=${typeof (this.host as any).setCanDrill === "function" ? "yes" : "no"}` : "";
+        this.stampEl.textContent = TEST_STAMP;
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
         this.subSelectable(this.root, "background", this.t("Obj_background", "Background"), powerbi.visuals.SubSelectionStylesType.Shape);
         const vacio = () => {
@@ -1534,12 +1530,15 @@ export class Visual implements IVisual {
         step(T("Role_start", "Start") + " + " + T("Role_end", "End"), T("Landing_Step2", "Date columns; End is inclusive"));
         if (size !== "s") step(T("Role_group", "Group"), T("Landing_Step3", "optional: project, phase… as collapsible summary rows"));
         box.appendChild(steps);
-        const a = mk("a", "tcg-l-a", T("Landing_Guide", "Guide")) as HTMLAnchorElement;
-        a.href = URL_GUIDE; a.tabIndex = 0;
-        const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); this.host.launchUrl(URL_GUIDE); };
-        a.addEventListener("click", open);
-        a.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") open(e); });
-        box.appendChild(a);
+        const enlaces: [string, string][] = [[T("Landing_Guide", "Guide"), URL_GUIDE], [T("Landing_Video", "Video"), URL_VIDEO]];
+        for (const [texto, url] of enlaces) {
+            const a = mk("a", "tcg-l-a", texto) as HTMLAnchorElement;
+            a.href = url; a.tabIndex = 0;
+            const open = (e: Event) => { e.preventDefault(); e.stopPropagation(); this.host.launchUrl(url); };
+            a.addEventListener("click", open);
+            a.addEventListener("keydown", (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") open(e); });
+            box.appendChild(a);
+        }
         if (size === "l" && !this.isPro) {
             const pro = mk("div", "tcg-l-pro");
             pro.appendChild(mk("span", "tcg-l-chip", "Pro"));

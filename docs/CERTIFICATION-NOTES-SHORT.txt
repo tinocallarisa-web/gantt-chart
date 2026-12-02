@@ -27,7 +27,7 @@ persistProperties runs only after a user click or key while editing: the collaps
 the buttons of the setup guide. Never on selection.
 
 LINKS
-The start screen link opens only on click or Enter, through host.launchUrl.
+The two start screen links (Guide, Video) open only on click or Enter, via host.launchUrl.
 
 ROWS
 Categorical mapping, window of 30,000. Service: fetchMoreData, up to 20 segments;
@@ -39,4 +39,5 @@ privileges []. No network, no telemetry, no browser storage, no innerHTML. 12 la
 Rendering events: one started/finished pair per update(); collapsing, scrolling and the
 licence repaint redraw without calling update().
 
+Video https://www.youtube.com/watch?v=LyAm8kOcv2E
 Support/privacy/terms: tinocallarisa-web.github.io/gantt-chart/

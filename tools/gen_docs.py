@@ -6,7 +6,7 @@ Estilo, cabecera y buscador: los de Word Cloud (certificado), como Treemap. El c
 cambiarla aquí y regenerar:   python tools/gen_docs.py
 Para OKviz: "conditional formatting (fx)" y "dynamic format strings" van escritos tal cual (KPI Card 2.2 los perdió
 por no estar escritos).
-Sin vídeo publicado todavía: VIDEO = "" omite la sección. Datos de ejemplo: Gantt_Dataset.xlsx del repo.
+VIDEO = "" omite la sección del vídeo. Datos de ejemplo: Gantt_Dataset.xlsx del repo.
 """
 import io, json, os, re, html
 
@@ -19,7 +19,7 @@ VERSION = json.load(io.open(os.path.join(ROOT, "pbiviz.json"), encoding="utf-8")
 # Versión que ve el usuario: la 0.x de desarrollo se publica como 1.0.
 SHOWN = "1.0" if VERSION.startswith("0.") else ".".join(VERSION.split(".")[:2])
 FECHA = "2 December 2026"
-VIDEO = ""
+VIDEO = "https://www.youtube.com/watch?v=LyAm8kOcv2E"
 
 # El registro de cambios es CHANGELOG.md: [(cabecera, [líneas])]
 _partes = re.split(r"^## ", io.open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8").read(), flags=re.M)[1:]
@@ -439,7 +439,7 @@ tasks, the slip against the baseline, the critical path — happens inside Power
 <h2>3. No network access</h2>
 <p>The visual declares <strong>no network privileges</strong> (<code>"privileges": []</code>), so Power BI does not let it make any web request.
 It uses only the Power BI visual APIs.</p>
-<p>The <em>Guide</em> link on the start screen asks Power BI to open this documentation in your browser, only when you click it (Power BI
+<p>The <em>Guide</em> and <em>Video</em> links on the start screen ask Power BI to open this documentation or YouTube in your browser, only when you click them (Power BI
 Desktop asks first). The visual sends nothing.</p>
 <h2>4. Cookies and storage</h2>
 <p>No cookies and no browser storage. Formatting settings, and the groups the report author folds while editing, are saved in your report by

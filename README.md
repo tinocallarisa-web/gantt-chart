@@ -11,6 +11,7 @@ It answers one question: **are we late, by how much, and which task decides the 
   grid columns and six collection style templates.
 
 Documentation: https://tinocallarisa-web.github.io/gantt-chart/support.html
+Video: https://www.youtube.com/watch?v=LyAm8kOcv2E
 Privacy: https://tinocallarisa-web.github.io/gantt-chart/privacy.html ·
 Terms: https://tinocallarisa-web.github.io/gantt-chart/terms.html
 Sample data: [Gantt_Dataset.xlsx](Gantt_Dataset.xlsx) (a canning line project of a fictitious company)

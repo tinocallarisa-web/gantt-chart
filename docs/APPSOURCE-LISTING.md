@@ -84,6 +84,7 @@ GETTING STARTED
 2. Start and End: date columns. Use Duration if you have no end date.
 3. Group: project, phase or both. With Pro, add the planned dates to Baseline and the IDs each task waits for to Predecessors.
 
+Video: https://www.youtube.com/watch?v=LyAm8kOcv2E
 Documentation, FAQ and sample data: https://tinocallarisa-web.github.io/gantt-chart/support.html
 Questions: https://github.com/tinocallarisa-web/gantt-chart/discussions
 Support: support@tcviz.com
@@ -107,7 +108,7 @@ Support: support@tcviz.com
 | Offer alias | `gantt-chart-by-tcviz` |
 | Categories (max 2) | Change over time; Comparison |
 | Industries (max 2) | Manufacturing and Professional services, if Partner Center lists them so (pending: Tino confirms in the form) |
-| Video | pending: only `https://www.youtube.com/watch?v=<id>` |
+| Video | https://www.youtube.com/watch?v=LyAm8kOcv2E |
 | Support / documentation | https://tinocallarisa-web.github.io/gantt-chart/support.html |
 | Privacy | https://tinocallarisa-web.github.io/gantt-chart/privacy.html |
 | Terms (EULA) | https://tinocallarisa-web.github.io/gantt-chart/terms.html |
