@@ -25,7 +25,7 @@ ROLES = [
     ("work", "Measure", "Work", "Effort of each task (hours, person-days…). Weights the % of groups and the work behind plan. Empty = weighted by duration."),
     ("milestone", "GroupingOrMeasure", "Milestone", "Any value except empty, 0, No or False marks the row as a milestone."),
     ("legend", "Grouping", "Legend", "Colors the bars by category."),
-    ("resource", "Grouping", "Resource", "Text shown next to the bar (owner, team)."),
+    ("resource", "Grouping", "Resource", "Owner or team: in the tooltip, and next to the bar if you choose it in Bars → Label shows."),
     ("statusDate", "Measure", "Status date", "Cut-off date for late tasks and the status line. Empty = today."),
     ("predecessors", "Grouping", "Predecessors (Pro)", "Task IDs this task waits for, separated by commas. Finish-to-start."),
     ("baselineStart", "Measure", "Baseline start (Pro)", "Planned start, drawn under the actual bar."),

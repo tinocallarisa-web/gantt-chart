@@ -50,8 +50,8 @@ const URL_GUIDE = "https://tinocallarisa-web.github.io/gantt-chart/support.html"
 const URL_VIDEO = "https://www.youtube.com/watch?v=LyAm8kOcv2E";
 const URL_PRODUCT = "https://tcviz.com/product/gantt-chart/?ref=visual-gantt";
 
-/** Tope de identidades al seleccionar un grupo entero (Power BI se vuelve lento con selecciones enormes). */
-const MAX_IDS = 2000;
+/** Tope de la selección completa. Por encima no se filtra a medias: se marca solo dentro del visual y se dice en el pie. */
+const MAX_IDS = 1000;
 
 interface ProFeature { id: string; label: string; }
 
@@ -127,7 +127,7 @@ export class Visual implements IVisual {
     private nombres = { task: "Task", start: "Start", end: "End", progress: "% Complete", duration: "Duration", work: "", resource: "Resource", groups: [] as string[] };
     private corte: Dia = hoy();
     private hayCorte = false;
-    private problema: "" | "noTask" | "noDates" | "notDate" = "";
+    private problema: "" | "noTask" | "noDates" | "notDate" | "empty" = "";
     private conHoraEnStart = false;
 
     // Vista
@@ -135,6 +135,13 @@ export class Visual implements IVisual {
     private plegadosBase = "";
     private desplegadoAMano = false;
     private firma = "";
+    /** Selección mayor que MAX_IDS: claves marcadas solo aquí, sin pasar nada a Power BI. */
+    private seleccionLocal: Set<string> | null = null;
+    /** Grupos que el autor abrió a mano: Fit los pliega los últimos (se guardan con el informe). */
+    private abiertos = new Set<string>();
+    private drillPedido: boolean | null = null;
+    private teniaFoco = false;
+    private statusNoFecha = false;
     private fitAnterior = true;
     /** Plan frente a real dibujado en este pintado: Pro activo y alguna fecha de plan. */
     private planVisible = false;
@@ -230,16 +237,17 @@ export class Visual implements IVisual {
         this.bodySvg.addEventListener("click", (e) => {
             if ((e.target as Element).closest?.("[data-k]")) return;
             if (!this.canInteract || this.formatMode) return;
-            this.selectionManager.clear().then(() => this.paintSelection());
+            this.limpiarSeleccion();
         });
-        this.bodySvg.addEventListener("contextmenu", (e) => {
-            if ((e.target as Element).closest?.("[data-k]")) return;
+        // Menú de Power BI en todo el visual (las filas tienen el suyo). En modo formato manda el de formato.
+        this.root.addEventListener("contextmenu", (e) => {
+            if (this.formatMode) return;
             e.preventDefault();
             if (!this.canInteract) return;
-            this.selectionManager.showContextMenu({} as ISelectionId, { x: e.clientX, y: e.clientY });
+            this.menuDe(undefined, e.clientX, e.clientY);
         });
         // Marcadores y selección desde fuera: solo repintar. Nunca persistProperties aquí.
-        this.selectionManager.registerOnSelectCallback((ids: ISelectionId[]) => { this.restoredIds = ids || []; this.paintSelection(); });
+        this.selectionManager.registerOnSelectCallback((ids: ISelectionId[]) => { this.restoredIds = ids || []; this.seleccionLocal = null; this.paintSelection(); });
     }
 
     public destroy(): void {
@@ -297,6 +305,8 @@ export class Visual implements IVisual {
             const fitEncendido = this.s.fitToFrame && !this.fitAnterior;
             this.fitAnterior = this.s.fitToFrame;
             if (firma !== this.firma || fitEncendido) {
+                if (this.firma) this.abiertos.clear();                  // en la primera carga aún no hay nada que olvidar
+                if (firma !== this.firma) this.seleccionLocal = null;
                 this.firma = firma;
                 this.desplegadoAMano = false;
                 this.plegadosDeFit.forEach(k => this.plegados.delete(k));
@@ -345,7 +355,10 @@ export class Visual implements IVisual {
         // sin esto, «ir al siguiente nivel» lo desplegaba todo (02-12-2026).
         this.drillActivo = typeof apagado === "boolean" ? !apagado : this.s.drill;
         if (typeof host.setCanDrill !== "function" || typeof apagado !== "boolean") return;
-        if (this.s.drill === apagado) host.setCanDrill(this.s.drill);   // quiere drill y está apagado, o al revés
+        if (this.s.drill !== apagado) { this.drillPedido = null; return; }
+        if (this.drillPedido === this.s.drill) return;                  // una petición por cambio del interruptor
+        this.drillPedido = this.s.drill;
+        host.setCanDrill(this.s.drill);                                 // quiere drill y está apagado, o al revés
     }
 
     // ── Pro ───────────────────────────────────────────────────────────────────
@@ -419,6 +432,9 @@ export class Visual implements IVisual {
         const c = (r: string) => cats.find(x => x.source.roles?.[r]);
         const v = (r: string) => vals.find(x => x.source.roles?.[r]);
         const taskCol = c("task"), startCol = v("start"), endCol = v("end"), durCol = v("duration");
+        // Campos puestos y cero filas (un filtro lo deja vacío): mensaje, no la pantalla de inicio.
+        const sinFilas = this.roleBound("task") && (this.roleBound("start") || this.roleBound("end")) && !(taskCol?.values?.length);
+        if (sinFilas) { this.problema = "empty"; return; }
         if (!taskCol && !startCol && !endCol) return;               // pantalla de inicio
         if (!taskCol) { this.problema = "noTask"; return; }
         if (!startCol && !endCol) { this.problema = "noDates"; return; }
@@ -455,7 +471,8 @@ export class Visual implements IVisual {
         this.modelo = construir(entrada);
         // Fecha de corte: Status date (cualquier fila con valor) o hoy.
         this.hayCorte = false; this.corte = hoy();
-        if (statusCol) for (const x of statusCol.values) { const d = aDia(x); if (d !== null) { this.corte = d; this.hayCorte = true; break; } }
+        this.statusNoFecha = !!statusCol && !statusCol.source.type?.dateTime;
+        if (statusCol && !this.statusNoFecha) for (const x of statusCol.values) { const d = aDia(x); if (d !== null) { this.corte = d; this.hayCorte = true; break; } }
 
         const fmtCache = new Map<string, (x: unknown) => string>();
         const fmt = (col: DataViewValueColumn, i: number) => {
@@ -493,7 +510,7 @@ export class Visual implements IVisual {
                 valores.push(typeof raw === "number" && isFinite(raw) ? raw : null);
                 texto.push(fmt(gc, i));
             }
-            this.extraCols.push({ nombre: gc.source.displayName, valores, texto, sumable: /^(Sum|Count|CountNonNull)\(/i.test(gc.source.queryName || ""),
+            this.extraCols.push({ nombre: gc.source.displayName, valores, texto, sumable: /^(Sum|CountNonNull)\(/i.test(gc.source.queryName || ""),
                 formato: (x: number) => vf.format(x) });
         }
         for (const t of this.modelo.tareas) {
@@ -525,6 +542,7 @@ export class Visual implements IVisual {
         this.plegadosBase = base;
         this.plegados.clear();
         this.plegadosDeFit.clear();
+        this.abiertos.clear();
         this.desplegadoAMano = false;
         if (this.drillActivo) {
             if (!this.modelo) return;
@@ -535,7 +553,7 @@ export class Visual implements IVisual {
         }
         try {
             const st = this.s.collapsed ? JSON.parse(this.s.collapsed) : null;
-            if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); return; }
+            if (st && st.b === this.s.startCollapsed && Array.isArray(st.k)) { st.k.forEach((k: string) => this.plegados.add(k)); if (Array.isArray(st.a)) st.a.forEach((k: string) => this.abiertos.add(k)); return; }
         } catch { /* estado viejo o roto: se ignora */ }
         const n = this.s.startCollapsed === "level1" ? 0 : this.s.startCollapsed === "level2" ? 1 : -1;
         if (n < 0 || !this.modelo) return;
@@ -579,16 +597,20 @@ export class Visual implements IVisual {
             this.plegados = new Set(this.plegadosVista);
             this.plegadosDeFit.delete(clave);
             this.plegados.delete(clave);
+            this.abiertos.add(clave);
             this.desplegadoAMano = true;
-        } else this.plegados.add(clave);
+        } else { this.plegados.add(clave); this.abiertos.delete(clave); }
         this.focusKey = "g:" + clave;
         this.layoutYPintar();
         // Solo el autor guarda el plegado (en lectura dura la sesión: comprobado). Con retardo, como Org Chart.
-        if (!this.isEditing()) return;
+        // Con drill no se guarda: el plegado lo da el nivel, y al apagarlo se aplicaría a un árbol distinto.
+        if (!this.isEditing() || this.drillActivo) return;
         if (this.persistTimer !== null) window.clearTimeout(this.persistTimer);
         this.persistTimer = window.setTimeout(() => {
             this.persistTimer = null;
-            const v = JSON.stringify({ b: this.s.startCollapsed, k: Array.from(this.plegados) });
+            if (!this.isEditing() || this.drillActivo) return;          // pudo pasar a lectura en estos 700 ms
+            // Solo lo que plegó o abrió el autor; lo que plegó Fit lo vuelve a decidir Fit.
+            const v = JSON.stringify({ b: this.s.startCollapsed, k: Array.from(this.plegados).filter(k => !this.plegadosDeFit.has(k)), a: Array.from(this.abiertos) });
             this.host.persistProperties({ merge: [{ objectName: "state", selector: null as any, properties: { collapsed: v } }] });
         }, 700);
     }
@@ -602,7 +624,7 @@ export class Visual implements IVisual {
         this.curLook = this.modelo && !hc.on && this.proActive && PRO_STYLES.indexOf(this.s.template) >= 0 ? STYLE_TOKENS[this.s.template] : null;
         const look = this.curLook;
         const s = this.effective();
-        this.root.style.background = hc.on ? hc.bg : (look ? (look.grad ?? look.bg) : (s.background || "transparent"));
+        this.root.style.background = hc.on ? hc.bg : (s.background || (look ? (look.grad ?? look.bg) : "transparent"));
         this.root.style.fontFamily = fontStack(look?.font ?? "");
         this.stampEl.textContent = TEST_STAMP;
         this.stampEl.style.display = TEST_STAMP ? "" : "none";
@@ -668,20 +690,33 @@ export class Visual implements IVisual {
                 // Plegar grupo a grupo, del nivel más profundo hacia fuera, solo hasta que quepa: primero los terminados,
                 // después los más lejos de la fecha de corte (lo que se está jugando ahora queda abierto). Se dice en el pie.
                 plegados = new Set(this.plegados);
-                const cabe = () => filas.length * minRow <= this.bodyH;
+                const hechos = plegados;
+                let nFilas = filas.length;
+                const cabe = () => nFilas * minRow <= this.bodyH;
                 const lejania = (g: Grupo) => g.fin !== null && g.fin < this.corte ? this.corte - g.fin : g.inicio !== null && g.inicio > this.corte ? g.inicio - this.corte : 0;
-                for (let n = this.profundidad(); n >= 0 && !cabe(); n--) {
+                // Filas que se ven debajo de un grupo: se cuentan sin rehacer el árbol por cada plegado.
+                const debajo = (g: Grupo): number => g.tareas.length + g.grupos.reduce((a, h) => a + 1 + (hechos.has(h.clave) ? 0 : debajo(h)), 0);
+                // Segunda vuelta, solo si hace falta: los que el autor abrió a mano.
+                for (const conAbiertos of [false, true]) for (let n = this.profundidad(); n >= 0 && !cabe(); n--) {
                     const cands: Grupo[] = [];
-                    const walk = (g: Grupo) => { if (g.nivel === n && !plegados.has(g.clave)) cands.push(g); g.grupos.forEach(walk); };
+                    const walk = (g: Grupo) => {
+                        if (hechos.has(g.clave)) return;
+                        if (g.nivel === n) { if (conAbiertos || !this.abiertos.has(g.clave)) cands.push(g); return; }
+                        g.grupos.forEach(walk);
+                    };
                     this.modelo.raiz.grupos.forEach(walk);
-                    cands.sort((a, b) => ((b.progreso ?? 0) >= 0.9999 ? 1 : 0) - ((a.progreso ?? 0) >= 0.9999 ? 1 : 0) || lejania(b) - lejania(a));
-                    for (const g of cands) {
+                    // No se cierra un grupo que contiene otro abierto a mano hasta la segunda vuelta.
+                    const protege = (g: Grupo): boolean => g.grupos.some(h => this.abiertos.has(h.clave) || protege(h));
+                    const lista = conAbiertos ? cands : cands.filter(g => !protege(g));
+                    lista.sort((a, b) => ((b.progreso ?? 0) >= 0.9999 ? 1 : 0) - ((a.progreso ?? 0) >= 0.9999 ? 1 : 0) || lejania(b) - lejania(a));
+                    for (const g of lista) {
                         if (cabe()) break;
-                        plegados.add(g.clave);
-                        filas = this.aplanar(plegados);
+                        nFilas -= debajo(g);
+                        hechos.add(g.clave);
                         this.plegadoParaCaber++;
                     }
                 }
+                filas = this.aplanar(plegados);
                 rowH = Math.max(minRow, Math.min(Math.round(base * fDens), Math.floor(this.bodyH / Math.max(1, filas.length))));
             }
         }
@@ -897,6 +932,7 @@ export class Visual implements IVisual {
         const firma = i0 + ":" + i1;
         if (!forzar && firma === this.dibujadas) return;
         this.dibujadas = firma;
+        this.teniaFoco = this.root.contains(document.activeElement);
         const svg = this.bodySvg;
         while (svg.firstChild) svg.removeChild(svg.firstChild);
         const s = this.effective();
@@ -1073,6 +1109,7 @@ export class Visual implements IVisual {
             if (s.msShape === "circle") el("circle", { cx, cy, r: r * 0.8, fill: color, class: "tcg-bar" }, gc);
             else el("path", { d, fill: s.msShape === "flag" ? "none" : color, stroke: color, "stroke-width": s.msShape === "flag" ? 1.6 : 0, class: "tcg-bar" }, gc);
             finX = cx + r;
+            if (late.has(t!.clave)) finX = this.pintarVencida(gc, finX + 3, cy, s, bfont);
             if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 4, cy, s, bfont, t!.progreso, cx - r);
             if (s.msLabel) this.etiqueta(gc, t!, cx - r, finX, cy, s, color, bfont, true);
             return;
@@ -1082,7 +1119,8 @@ export class Visual implements IVisual {
             if (t!.avisos.includes("unaFecha")) {
                 // Solo una fecha: un día con borde discontinuo y sin relleno, para que no parezca una tarea de un día.
                 el("rect", { x: x0, y: cy - barH / 2, width: Math.max(3, x1 - x0), height: barH, fill: "none", stroke: color, "stroke-width": 1.2, "stroke-dasharray": "2 2", class: "tcg-bar" }, gc);
-                this.etiqueta(gc, t!, x0, x1, cy, s, color, bfont, false, 0);
+                const fx1 = late.has(t!.clave) ? this.pintarVencida(gc, x1 + 3, cy, s, bfont) : x1;
+                this.etiqueta(gc, t!, x0, fx1, cy, s, color, bfont, false, 0);
                 return;
             }
             // Con plan: la barra real ocupa los dos tercios de arriba y la del plan, fina, va debajo (todas las filas igual).
@@ -1101,15 +1139,18 @@ export class Visual implements IVisual {
             if (this.criticaVisible && this.esCritica(t!))
                 el("rect", { x: x0 - 1.5, y: yb - 1.5, width: w + 3, height: barH + 3, rx: Math.min(3, barH / 3), fill: "none", stroke: hc.on ? hc.fg : s.critColor, "stroke-width": 1.8, class: "tcg-bar" }, gc);
             if (p !== null && p > 0) el("rect", { x: x0, y: yb, width: w * Math.min(1, Math.max(0, p)), height: barH, rx: Math.min(2, barH / 4), fill: color, class: "tcg-bar" }, gc);
-            if (late.has(t!.clave)) {
-                const ly = el("text", { x: x1 + 3, y: cyB, "dominant-baseline": "central", fill: hc.on ? hc.fg : s.lateColor, "font-size": px.bar, "font-weight": 700, "font-family": bfont, class: "tcg-lbl" }, gc);
-                ly.textContent = "!";
-                finX = x1 + 3 + this.medir("!", px.bar, s.barFont, true) + 2;
-            }
+            if (late.has(t!.clave)) finX = this.pintarVencida(gc, x1 + 3, cyB, s, bfont);
             if (this.planVisible) finX = this.pintarDesvio(gc, t!.desvio, finX + 3, cyB, s, bfont, t!.progreso, x0);
             this.etiqueta(gc, t!, x0, finX, cyB, s, color, bfont, false, x1 - x0);
         }
         void nombre;
+    }
+
+    /** «!» de vencida; devuelve dónde sigue el texto. */
+    private pintarVencida(g: SVGGElement, x: number, cy: number, s: Settings, font: string): number {
+        const px = this.px, hc = this.hc();
+        el("text", { x, y: cy, "dominant-baseline": "central", fill: hc.on ? hc.fg : s.lateColor, "font-size": px.bar, "font-weight": 700, "font-family": font, class: "tcg-lbl" }, g).textContent = "!";
+        return x + this.medir("!", px.bar, s.barFont, true) + 2;
     }
 
     private esCritica(t: Tarea): boolean { return t.holgura !== null && t.holgura <= 0; }
@@ -1440,7 +1481,9 @@ export class Visual implements IVisual {
         }
     }
 
+    private footH = 0;
     private pintarPie(W: number, footH: number, s: Settings): void {
+        this.footH = footH;
         const F = this.footEl;
         F.style.display = s.footer ? "" : "none";
         const px = this.px;
@@ -1470,7 +1513,9 @@ export class Visual implements IVisual {
         }
         if (this.truncatedAt) partes.push(this.t("UI_Truncated", "Showing the first {0} rows Power BI sent.").replace("{0}", String(this.truncatedAt)));
         if (m.cuentas.sinEsfuerzo) partes.push(this.t("UI_NNoWork", "{0} without Work (weight 0)").replace("{0}", String(m.cuentas.sinEsfuerzo)));
-        if (this.planNoFecha) partes.push(this.t("UI_PlanNotDate", "Baseline must be a Date column"));
+        if (this.statusNoFecha) partes.push(this.t("UI_StatusNotDate", "Status date must be a Date column"));
+        if (this.seleccionLocal) partes.unshift(this.t("UI_SelTooBig", "{0} tasks selected: too many to filter the page, marked only here").replace("{0}", String(this.seleccionLocal.size)));
+        if (this.planNoFecha && this.proActive) partes.push(this.t("UI_PlanNotDate", "Baseline must be a Date column"));
         if (m.cuentas.sinFechas) partes.push(this.t("UI_NNoDates", "{0} without dates").replace("{0}", String(m.cuentas.sinFechas)));
         if (m.cuentas.unaFecha) partes.push(this.t("UI_NOneDate", "{0} with only one date").replace("{0}", String(m.cuentas.unaFecha)));
         if (m.cuentas.finAntesInicio) partes.push(this.t("UI_NReversed", "{0} end before start").replace("{0}", String(m.cuentas.finAntesInicio)));
@@ -1498,7 +1543,8 @@ export class Visual implements IVisual {
         const M = this.msgEl;
         M.style.display = "flex";
         M.style.color = this.inkDim();
-        const txt = p === "noTask" ? this.t("UI_NeedTask", "Add Task to draw the plan: one row per task.")
+        const txt = p === "empty" ? this.t("UI_Empty", "No tasks for the current filters.")
+            : p === "noTask" ? this.t("UI_NeedTask", "Add Task to draw the plan: one row per task.")
             : p === "noDates" ? this.t("UI_NeedDates", "Add Start and End (or Duration).")
             : this.t("UI_NotDate", "Start and End must be Date columns. Change the column type to Date in Power Query or the model; a number would be summed.");
         M.textContent = txt;
@@ -1559,16 +1605,24 @@ export class Visual implements IVisual {
 
     // ── Interacción ───────────────────────────────────────────────────────────
 
-    /** Identidades de una fila: la tarea, o todas las tareas del grupo (con tope). */
-    private idsDe(f: Fila): ISelectionId[] {
-        if (f.tipo === "t") return [this.idsDeFila[f.t!.fila]];
-        const out: ISelectionId[] = [];
-        const walk = (g: Grupo) => { for (const t of g.tareas) { if (out.length >= MAX_IDS) return; out.push(this.idsDeFila[t.fila]); } g.grupos.forEach(walk); };
+    /** Claves de las tareas de una fila: la tarea, o todas las del grupo. */
+    private clavesDe(f: Fila): string[] {
+        if (f.tipo === "t") return [f.t!.clave];
+        const out: string[] = [];
+        const walk = (g: Grupo) => { for (const t of g.tareas) out.push(t.clave); g.grupos.forEach(walk); };
         walk(f.g!);
         return out;
     }
 
+    /** Menú contextual de Power BI de una fila: con identidad si es una tarea (o un grupo de una sola). */
+    private menuDe(f: Fila | undefined, x: number, y: number): void {
+        const claves = f ? this.clavesDe(f) : [];
+        const t = claves.length === 1 ? this.tareaPorClave.get(claves[0]) : undefined;
+        this.selectionManager.showContextMenu(t ? this.idsDeFila[t.fila] : ({} as ISelectionId), { x, y });
+    }
+
     private tareasSeleccionadas(): Set<string> {
+        if (this.seleccionLocal) return this.seleccionLocal;
         const own = this.selectionManager.getSelectionIds() as ISelectionId[];
         const sel = own.length ? own : this.restoredIds;
         const out = new Set<string>();
@@ -1581,25 +1635,39 @@ export class Visual implements IVisual {
         return out;
     }
 
+    /** Clic: la selección completa se calcula aquí y se pasa entera (con lista, select no alterna). */
     private seleccionar(f: Fila, multi: boolean): void {
         if (!this.canInteract) return;
-        const ids = this.idsDe(f);
-        if (!ids.length) return;
+        const claves = this.clavesDe(f);
+        if (!claves.length) return;
+        const actual = this.tareasSeleccionadas();      // antes de olvidar lo restaurado por un marcador
         this.restoredIds = [];
-        const actual = this.tareasSeleccionadas();
-        const claves = f.tipo === "t" ? [f.t!.clave] : ids.map(id => this.claveDeId.get(this.keyOf(id))).filter(Boolean) as string[];
-        const mismo = !multi && actual.size === claves.length && claves.every(k => actual.has(k));
-        if (mismo) { this.selectionManager.clear().then(() => this.paintSelection()); return; }
+        let sig: Set<string>;
         if (multi) {
+            sig = new Set(actual);
             const todos = claves.every(k => actual.has(k));
-            const sig = new Set(actual);
             claves.forEach(k => todos ? sig.delete(k) : sig.add(k));
-            const lista: ISelectionId[] = [];
-            sig.forEach(k => { const t = this.tareaPorClave.get(k); if (t) lista.push(this.idsDeFila[t.fila]); });
-            (lista.length ? this.selectionManager.select(lista, false) : this.selectionManager.clear()).then(() => this.paintSelection());
-            return;
+        } else {
+            sig = actual.size === claves.length && claves.every(k => actual.has(k)) ? new Set() : new Set(claves);
         }
-        this.selectionManager.select(ids, false).then(() => this.paintSelection());
+        const habiaLocal = !!this.seleccionLocal;
+        this.seleccionLocal = sig.size > MAX_IDS ? sig : null;
+        const lista: ISelectionId[] = [];
+        if (!this.seleccionLocal) sig.forEach(k => { const t = this.tareaPorClave.get(k); if (t) lista.push(this.idsDeFila[t.fila]); });
+        (lista.length ? this.selectionManager.select(lista, false) : this.selectionManager.clear()).then(() => this.paintSelection());
+        if (habiaLocal || this.seleccionLocal) this.repintarPie();
+    }
+
+    private limpiarSeleccion(): void {
+        const habiaLocal = !!this.seleccionLocal;
+        this.seleccionLocal = null;
+        this.restoredIds = [];
+        this.selectionManager.clear().then(() => this.paintSelection());
+        if (habiaLocal) this.repintarPie();
+    }
+
+    private repintarPie(): void {
+        if (this.modelo && this.lastOptions) this.pintarPie(this.lastOptions.viewport.width, this.footH, this.effective());
     }
 
     private paintSelection(): void {
@@ -1650,11 +1718,10 @@ export class Visual implements IVisual {
                 const f = fila(); if (f) this.seleccionar(f, e.ctrlKey || e.metaKey);
             });
             g.addEventListener("contextmenu", (e) => {
+                if (this.formatMode) return;
                 e.preventDefault(); e.stopPropagation();
                 if (!this.canInteract) return;
-                const f = fila();
-                const ids = f ? this.idsDe(f) : [];
-                this.selectionManager.showContextMenu(ids.length === 1 ? ids[0] : ({} as ISelectionId), { x: e.clientX, y: e.clientY });
+                this.menuDe(fila(), e.clientX, e.clientY);
             });
             g.addEventListener("mousemove", (e) => { const f = fila(); if (f) this.tooltip(f, e.clientX, e.clientY); });
             g.addEventListener("mouseleave", () => this.host.tooltipService.hide({ immediately: false, isTouchEvent: false }));
@@ -1664,10 +1731,13 @@ export class Visual implements IVisual {
         }
         const actual = rows.find(r => r.getAttribute("data-k") === this.focusKey) || rows.find(r => r.getAttribute("tabindex") === "0") || rows[0];
         rows.forEach(r => r.setAttribute("tabindex", r === actual ? "0" : "-1"));
-        if (this.keyboardNav && actual) actual.focus();
+        // Solo si el foco ya estaba aquí: un repintado por datos nuevos no se lo quita a otro visual.
+        if (this.keyboardNav && actual && (this.teniaFoco || this.root.contains(document.activeElement)) && document.activeElement !== actual) actual.focus();
+        this.teniaFoco = false;
     }
 
     private teclado(e: KeyboardEvent, key: string): void {
+        if (this.formatMode) return;
         this.keyboardNav = true;
         const i = this.filas.findIndex(f => f.key === key);
         if (i < 0) return;
@@ -1694,14 +1764,13 @@ export class Visual implements IVisual {
                 else { for (let j = i - 1; j >= 0; j--) if (this.filas[j].tipo === "g" && this.filas[j].nivel < f.nivel) { ir(j); break; } }
                 break;
             case "Enter": case " ": this.seleccionar(f, e.ctrlKey || e.metaKey); break;
-            case "Escape": if (this.canInteract) this.selectionManager.clear().then(() => this.paintSelection()); break;
+            case "Escape": if (this.canInteract) this.limpiarSeleccion(); break;
             case "ContextMenu": case "F10":
                 if (e.key === "F10" && !e.shiftKey) { ok = false; break; }
                 if (this.canInteract) {
-                    const ids = this.idsDe(f);
                     const g = this.bodySvg.querySelector(`g[data-k="${CSS.escape(key)}"]`);
                     const r = g?.getBoundingClientRect();
-                    this.selectionManager.showContextMenu(ids.length === 1 ? ids[0] : ({} as ISelectionId), { x: r ? r.left + 40 : 0, y: r ? r.top : 0 });
+                    this.menuDe(f, r ? r.left + 40 : 0, r ? r.top : 0);
                 }
                 break;
             default: ok = false;
@@ -1743,7 +1812,7 @@ export class Visual implements IVisual {
     private tooltip(f: Fila, x: number, y: number): void {
         const items: powerbi.extensibility.VisualTooltipDataItem[] = [];
         const fecha = (d: Dia | null) => d === null ? "—" : textoFecha(d, this.locale);
-        const pct = (p: number | null) => p === null ? "" : Math.round(Math.max(0, Math.min(1, p)) * 1000) / 10 + "%";
+        const pct = (p: number | null) => p === null ? "" : (Math.round(Math.max(0, Math.min(1, p)) * 1000) / 10).toLocaleString(this.locale) + "%";
         if (f.tipo === "g") {
             const g = f.g!;
             items.push({ displayName: this.nombres.groups[g.nivel] || this.t("Role_group", "Group"), value: g.nombre });
@@ -1832,7 +1901,7 @@ export class Visual implements IVisual {
         const wanted = this.attemptedPro();
         if (!wanted.length) { this.clearLicenseNotice(); return; }
         if (!this.licenseResolved || this.licenseEnvUnsupported) return;
-        const signature = wanted.map(w => w.id).join("|") + "|" + JSON.stringify(this.lastDv?.metadata?.objects?.style ?? {});
+        const signature = (this.isPreview() ? "p|" : "b|") + wanted.map(w => w.id).join("|") + "|" + JSON.stringify(this.lastDv?.metadata?.objects?.style ?? {});
         if (signature === this.lastBlockedNotice) return;
         this.lastBlockedNotice = signature;
         this.licenseIconShown = true;

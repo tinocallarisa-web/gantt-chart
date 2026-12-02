@@ -21,7 +21,8 @@
   },
   "overrides": {
     "qs": "^6.16.0",
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "websocket-driver": "^0.8.3"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",
@@ -36,8 +37,8 @@
   "license": "SEE LICENSE IN terms",
   "keywords": [
     "powerbi",
-    "stacked column chart",
-    "stacked bar chart",
+    "gantt chart",
+    "project plan",
     "visualization"
   ]
 }

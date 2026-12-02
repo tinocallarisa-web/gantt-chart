@@ -305,3 +305,38 @@ test("ruta crítica: holgura 0 en la cadena que fija el fin; las demás, su marg
     // Sin Predecessors: null
     assert.equal(construir({ filas: 1, task: ["Z"], start: [D(2027, 1, 1)], end: [D(2027, 1, 2)] }).tareas[0].holgura, null);
 });
+
+test("predecesoras por nombre con espacios: «Floor reinforcement» es una, y las comas siguen separando", () => {
+    const m = construir({ filas: 4, task: ["Floor reinforcement", "Drainage", "Wiring", "Ready"],
+        start: [D(2027, 1, 1), D(2027, 1, 1), D(2027, 1, 11), D(2027, 1, 21)], end: [D(2027, 1, 10), D(2027, 1, 5), D(2027, 1, 20), D(2027, 1, 22)],
+        predecessors: [null, null, "Floor reinforcement", "Wiring, Floor reinforcement; Drainage"] });
+    assert.equal(m.predecesorasNoEncontradas, 0);
+    assert.equal(m.enlaces.length, 4);
+    // ID con espacios, e ID sin espacios separados por espacios
+    const ids = construir({ filas: 3, task: ["A", "B", "C"], taskId: ["T 1", "T 2", "T 3"], start: [1, 2, 3].map(d => D(2027, 1, d)), end: [1, 2, 3].map(d => D(2027, 1, d)),
+        predecessors: [null, "T 1", "T 1, T 2"] });
+    assert.equal(ids.enlaces.length, 3);
+    const sin = construir({ filas: 3, task: ["A", "B", "C"], taskId: ["T1", "T2", "T3"], start: [1, 2, 3].map(d => D(2027, 1, d)), end: [1, 2, 3].map(d => D(2027, 1, d)),
+        predecessors: [null, null, "T1 T2"] });
+    assert.equal(sin.enlaces.length, 2);
+});
+
+test("ruta crítica: cada proyecto tiene la suya; enlazados comparten fin; un solo nivel de Group es un proyecto", () => {
+    const base = (predecessors: (string | null)[], grupos: string[][]): Entrada => ({ filas: 4, task: ["A1", "A2", "B1", "B2"], taskId: ["a1", "a2", "b1", "b2"], grupos,
+        start: [D(2027, 3, 1), D(2027, 3, 6), D(2027, 3, 1), D(2027, 3, 11)], end: [D(2027, 3, 5), D(2027, 3, 10), D(2027, 3, 10), D(2027, 3, 30)], predecessors });
+    const h = (e: Entrada) => construir(e).tareas.slice().sort((x, y) => x.fila - y.fila).map(t => t.holgura);
+    const dos = [["Alpha", "Alpha", "Beta", "Beta"], ["F1", "F2", "F1", "F2"]];
+    assert.deepEqual(h(base([null, "a1", null, "b1"], dos)), [0, 0, 0, 0]);                 // Alpha acaba el 10: su cadena también es crítica
+    assert.deepEqual(h(base([null, "a1", null, "b1,a2"], dos)), [0, 0, 0, 0]);              // enlazados: A2 acaba el 10 y B2 empieza el 11
+    assert.deepEqual(h(base([null, "a1", null, "b1"], [["F1", "F2", "F1", "F2"]])), [20, 20, 0, 0]);   // solo fases: un proyecto
+});
+
+test("cadena de 20.000 tareas y 200.000 filas con Predecessors: sin desbordar la pila", () => {
+    const n = 20000, ini = Array.from({ length: n }, (_x, i) => Date.UTC(2027, 0, 1 + i));
+    const ids = ini.map((_x, i) => "t" + i);
+    const m = construir({ filas: n, task: ids, taskId: ids, start: ini, end: ini, predecessors: ids.map((_x, i) => i ? "t" + (i - 1) : null) });
+    assert.ok(m.tareas.every(t => t.holgura === 0));
+    const N = 200000, f = Array.from({ length: N }, () => Date.UTC(2027, 0, 1));
+    const ids2 = f.map((_x, i) => "t" + i);
+    assert.equal(construir({ filas: N, task: ids2, taskId: ids2, start: f, end: f, predecessors: f.map(() => null) }).tareas.length, N);
+});

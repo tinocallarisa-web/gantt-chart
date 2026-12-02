@@ -85,7 +85,7 @@
       "kind": "Grouping",
       "displayName": "Resource",
       "displayNameKey": "Role_resource",
-      "description": "Text shown next to the bar (owner, team).",
+      "description": "Owner or team: in the tooltip, and next to the bar if you choose it in Bars → Label shows.",
       "descriptionKey": "Role_resource_Desc"
     },
     {

@@ -133,6 +133,20 @@ export function partirPredecesoras(v: Valor): string[] {
     return String(v).split(/[,;\s]+/).map(s => s.trim()).filter(Boolean);
 }
 
+/** Predecesoras cuando las claves pueden llevar espacios: el texto entero, luego por comas y solo al final por espacios. */
+export function resolverPredecesoras(v: Valor, existe: (x: string) => boolean): string[] {
+    const entero = String(v ?? "").trim();
+    if (!entero) return [];
+    if (existe(entero)) return [entero];
+    const out: string[] = [];
+    for (const trozo of entero.split(/[,;]+/).map(x => x.trim()).filter(Boolean)) {
+        const sueltos = trozo.split(/\s+/);
+        if (!existe(trozo) && sueltos.length > 1 && sueltos.every(existe)) out.push(...sueltos);
+        else out.push(trozo);
+    }
+    return out;
+}
+
 /**
  * Escala de la columna de progreso.
  *  - Ningún valor pasa de 1 → 0–1.
@@ -363,11 +377,15 @@ export function construir(e: Entrada): Modelo {
         porNombre.set(t.nombre, porNombre.has(t.nombre) ? null : t);
     }
     const usarId = !!e.taskId;
+    const buscar = (p: string): Tarea | undefined => usarId ? porId.get(p) : porNombre.get(p) ?? undefined;
+    // «Floor reinforcement» es UNA predecesora: los espacios solo separan si ninguna clave los lleva.
+    const conEspacios = tareas.some(t => /\s/.test((usarId ? t.id : t.nombre) ?? ""));
     const enlaces: Enlace[] = [];
     let noEncontradas = 0;
     for (const t of tareas) {
+        if (conEspacios && e.predecessors && t.predecesoras.length) t.predecesoras = resolverPredecesoras(e.predecessors[t.fila], x => !!buscar(x));
         for (const p of t.predecesoras) {
-            const desde = usarId ? porId.get(p) : porNombre.get(p) ?? undefined;
+            const desde = buscar(p);
             if (!desde || desde === t) { noEncontradas++; continue; }
             // fin→inicio: la sucesora puede empezar el día siguiente al fin (el mismo día si la predecesora es un hito)
             const limite = desde.fin === null ? null : desde.hito ? desde.fin : desde.fin + 1;
@@ -388,7 +406,7 @@ export function construir(e: Entrada): Modelo {
             t.anadido = t.desvio - t.heredado;
         }
     }
-    if (e.predecessors) calcularHolguras(tareas, enlaces);
+    if (e.predecessors) calcularHolguras(raiz, tareas, enlaces, grupos.length);
     let trasPlan = 0, hayPlan = false;
     for (const t of tareas) {
         if (t.planInicio !== null || t.planFin !== null) hayPlan = true;
@@ -436,32 +454,57 @@ export function avanceFrentePlan(x: Grupo | Tarea, corte: Dia): { hecho: number;
  *    mismo día si la tarea es un hito); sin sucesoras, el fin del proyecto;
  *  - inicio más tardío = fin más tardío − duración + 1 (un hito: el mismo día);
  *  - holgura = fin más tardío − fin real. 0 = crítica.
- * Recursivo con memoria; un ciclo en las predecesoras se corta (la tarea del ciclo queda sin sucesora en esa rama).
+ * Proyecto: con dos o más campos en Group, cada valor del primero, salvo que haya enlaces entre ellos (entonces comparten
+ * fin). Con un solo campo (fases) o ninguno, todo lo que se ve es un proyecto.
+ * Iterativo (orden topológico inverso): una cadena de miles de tareas desbordaba la pila. En un ciclo, las tareas que
+ * quedan se calculan sin contar las sucesoras pendientes.
  */
-function calcularHolguras(tareas: Tarea[], enlaces: Enlace[]): void {
-    const con = tareas.filter(t => t.inicio !== null && t.fin !== null && t.fin >= t.inicio);
+function calcularHolguras(raiz: Grupo, tareas: Tarea[], enlaces: Enlace[], niveles: number): void {
+    const valida = (t: Tarea) => t.inicio !== null && t.fin !== null && t.fin >= t.inicio;
+    const con = tareas.filter(valida);
     if (!con.length) return;
-    const finProyecto = Math.max(...con.map(t => t.fin as number));
-    const sucesoras = new Map<Tarea, Tarea[]>();
-    for (const l of enlaces) { const a = sucesoras.get(l.desde); if (a) a.push(l.hasta); else sucesoras.set(l.desde, [l.hasta]); }
-    const finTardio = new Map<Tarea, number>();
-    const enCurso = new Set<Tarea>();
-    const inicioTardio = (t: Tarea): number => {
-        const lf = calcular(t);
-        return t.hito ? lf : lf - duracion(t.inicio as Dia, t.fin as Dia) + 1;
-    };
-    const calcular = (t: Tarea): number => {
-        const ya = finTardio.get(t);
-        if (ya !== undefined) return ya;
-        enCurso.add(t);
-        let lf = finProyecto;
-        for (const s of sucesoras.get(t) ?? []) {
-            if (s.inicio === null || s.fin === null || s.fin < s.inicio || enCurso.has(s)) continue;
-            lf = Math.min(lf, inicioTardio(s) - (t.hito ? 0 : 1));
+
+    const proyecto = new Map<Tarea, number>();
+    if (niveles >= 2) raiz.grupos.forEach((g, i) => {
+        const pila = [g];
+        while (pila.length) { const x = pila.pop() as Grupo; x.tareas.forEach(t => proyecto.set(t, i)); pila.push(...x.grupos); }
+    });
+    const padre = raiz.grupos.map((_g, i) => i);
+    const rep = (i: number): number => { while (padre[i] !== i) { padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
+    const sucesoras = new Map<Tarea, Tarea[]>(), antecesoras = new Map<Tarea, Tarea[]>(), pendientes = new Map<Tarea, number>();
+    const anotar = (m: Map<Tarea, Tarea[]>, k: Tarea, v: Tarea) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+    for (const l of enlaces) {
+        if (!valida(l.desde) || !valida(l.hasta)) continue;
+        const a = proyecto.get(l.desde), b = proyecto.get(l.hasta);
+        if (a !== undefined && b !== undefined) padre[rep(a)] = rep(b);
+        anotar(sucesoras, l.desde, l.hasta);
+        anotar(antecesoras, l.hasta, l.desde);
+        pendientes.set(l.desde, (pendientes.get(l.desde) ?? 0) + 1);
+    }
+    const clave = (t: Tarea): number => { const i = proyecto.get(t); return i === undefined ? -1 : rep(i); };
+    const finDe = new Map<number, number>();
+    for (const t of con) { const k = clave(t); finDe.set(k, Math.max(finDe.get(k) ?? -Infinity, t.fin as number)); }
+
+    const tardio = new Map<Tarea, number>();
+    const cerrar = (t: Tarea) => {
+        let lf = finDe.get(clave(t)) as number;
+        for (const x of sucesoras.get(t) ?? []) {
+            const fx = tardio.get(x);
+            if (fx === undefined) continue;
+            const inicioX = x.hito ? fx : fx - duracion(x.inicio as Dia, x.fin as Dia) + 1;
+            lf = Math.min(lf, inicioX - (t.hito ? 0 : 1));
         }
-        enCurso.delete(t);
-        finTardio.set(t, lf);
-        return lf;
+        tardio.set(t, lf);
+        t.holgura = lf - (t.fin as number);
     };
-    for (const t of con) t.holgura = calcular(t) - (t.fin as number);
+    const cola = con.filter(t => !pendientes.get(t));
+    for (let i = 0; i < cola.length; i++) {
+        cerrar(cola[i]);
+        for (const a of antecesoras.get(cola[i]) ?? []) {
+            const n = (pendientes.get(a) as number) - 1;
+            pendientes.set(a, n);
+            if (n === 0) cola.push(a);
+        }
+    }
+    for (const t of con) if (!tardio.has(t)) cerrar(t);
 }
