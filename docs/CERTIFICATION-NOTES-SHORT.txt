@@ -1,7 +1,7 @@
 Gantt Chart by TCViz 1.0.0.0 - GUID ganttChartTCVizF2C5B7FCE8DF448DBC4262775A8E3152
 
 SOURCE CODE
-github.com/tinocallarisa-web/gantt-chart, branch "certification". Public, no credentials.
+https://github.com/tinocallarisa-web/gantt-chart, branch "certification". Public, no credentials.
 
 TESTING THE PREMIUM FEATURES - NO KEY NEEDED
 Pro is granted by the AppSource plan through IVisualLicenseManager; no activation key exists.
