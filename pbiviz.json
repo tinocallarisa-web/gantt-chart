@@ -4,7 +4,7 @@
     "displayName": "Gantt Chart by TCViz",
     "guid": "ganttChartTCVizF2C5B7FCE8DF448DBC4262775A8E3152",
     "visualClassName": "Visual",
-    "version": "0.1.0.0",
+    "version": "1.0.0.0",
     "description": "Gantt chart by TCViz: plan on track, fits on the slide.",
     "supportUrl": "https://tinocallarisa-web.github.io/gantt-chart/support.html",
     "gitHubUrl": "https://github.com/tinocallarisa-web/gantt-chart",
