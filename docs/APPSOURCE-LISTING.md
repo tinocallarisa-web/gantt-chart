@@ -116,4 +116,4 @@ Support: support@tcviz.com
 | Screenshots | `assets/Screenshot_1.png` … `Screenshot_5.png` (1366x768) |
 | Infographics | `assets/infographic.png`, `assets/infographic-pro.png` |
 | Certification notes | `docs/CERTIFICATION-NOTES-SHORT.txt` |
-| Sample .pbix | pending: built with the **production** package only, with this visual only, no `_test` |
+| Sample .pbix | `Model.pbix` (03-12-2026, production package 1.0.0.0, checked; not in git) |
