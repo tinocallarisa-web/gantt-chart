@@ -107,13 +107,13 @@ Support: support@tcviz.com
 | Offer ID | `gantt-chart-tcviz` (the code expects `tino_callarisa.gantt-chart-tcviz.<plan>`; it can never be changed) |
 | Offer alias | `gantt-chart-by-tcviz` |
 | Categories (max 2) | Change over time; Comparison |
-| Industries (max 2) | Manufacturing and Professional services, if Partner Center lists them so (pending: Tino confirms in the form) |
+| Industries (max 2) | Manufacturing; Professional services |
 | Video | https://www.youtube.com/watch?v=LyAm8kOcv2E |
 | Support / documentation | https://tinocallarisa-web.github.io/gantt-chart/support.html |
 | Privacy | https://tinocallarisa-web.github.io/gantt-chart/privacy.html |
 | Terms (EULA) | https://tinocallarisa-web.github.io/gantt-chart/terms.html |
 | Logo | `assets/logo_300x300.png` |
-| Screenshots | `assets/Screenshot_1.png` … `Screenshot_5.png` (1366x768) |
-| Infographics | `assets/infographic.png`, `assets/infographic-pro.png` |
+| Images (Partner Center takes 5, in this order) | `assets/Screenshot_1.png`, `Screenshot_2.png`, `Screenshot_3.png`, `Screenshot_4.png`, `Screenshot_5.png` (1366x768) |
+| Infographics | `assets/infographic.png`, `assets/infographic-pro.png`: for the website, not for Partner Center (small text, policy 100.3.2.2) |
 | Certification notes | `docs/CERTIFICATION-NOTES-SHORT.txt` |
 | Sample .pbix | `Model.pbix` (03-12-2026, production package 1.0.0.0, checked; not in git) |
